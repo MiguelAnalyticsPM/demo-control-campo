@@ -8,6 +8,24 @@ function uuid() {
 }
 function pid(s) { return /^\d+$/.test(String(s)) ? +s : s; }
 
+/* Fotos en calidad grande: se guardan en IndexedDB (no caben en localStorage) hasta que se envían */
+var Big = (function () {
+  var mem = {}, dbp = null;
+  function db() {
+    if (!window.indexedDB) return Promise.resolve(null);
+    if (!dbp) dbp = new Promise(function (ok) {
+      try { var r = indexedDB.open('campo_fotos', 1); r.onupgradeneeded = function () { r.result.createObjectStore('big'); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ok(null); }; } catch (e) { ok(null); }
+    });
+    return dbp;
+  }
+  function tx(modo, fn) { return db().then(function (d) { return new Promise(function (ok) { if (!d) return ok(undefined); try { var t = d.transaction('big', modo), r = fn(t.objectStore('big')); t.oncomplete = function () { ok(r && r.result); }; t.onerror = function () { ok(undefined); }; } catch (e) { ok(undefined); } }); }); }
+  return {
+    put: function (id, data) { mem[id] = data; return tx('readwrite', function (s) { return s.put(data, id); }); },
+    get: function (id) { if (mem[id]) return Promise.resolve(mem[id]); return tx('readonly', function (s) { return s.get(id); }); },
+    del: function (id) { delete mem[id]; return tx('readwrite', function (s) { return s.delete(id); }); }
+  };
+})();
+
 var Nube = (function () {
   var sb = null, me = null, org = null;
   var CU = {}, CUID = {}, PN = {}, URLS = {}, known = { marcas: {}, objetivos: {}, datos_adicionales: {} };
@@ -106,6 +124,7 @@ var Nube = (function () {
       (r.data || []).forEach(function (x) { if (x.signedUrl) URLS[x.path] = x.signedUrl; });
     }
   }
+  function thumb(f) { return f.etiqueta === 'foto2' ? f.ruta.replace(/\.jpg$/, '_720.jpg') : f.ruta; }
   function sinFoto(o, rutas) {
     var r = {}; Object.keys(o || {}).forEach(function (k) {
       var x = o[k]; if (typeof x === 'string' && x.indexOf('foto:') === 0) { rutas.push(x.slice(5)); r[k] = x; } else r[k] = x;
@@ -114,6 +133,7 @@ var Nube = (function () {
   function conUrl(o) {
     var r = {}; Object.keys(o || {}).forEach(function (k) { var x = o[k]; r[k] = (typeof x === 'string' && x.indexOf('foto:') === 0) ? (URLS[x.slice(5)] || '') : x; }); return r;
   }
+  api.firmar = firmar; api.url = function (r) { return URLS[r]; };
   api.leer = async function (dias, soloMias) {
     var desde = iso(Date.now() - dias * 86400000);
     var vq = function () { var b = sb.from('visitas').select('*').gte('inicio', desde).order('inicio', { ascending: false }).order('id'); return soloMias ? b.eq('vendedor_id', me.id) : b; };
@@ -123,7 +143,7 @@ var Nube = (function () {
     var mid = {}; S.cfg.marcas.forEach(function (m) { mid[m._id] = m.n; });
     var mv = {}; R[1].forEach(function (m) { (mv[m.visita_id] = mv[m.visita_id] || []).push(m); });
     var fv = {}; R[2].forEach(function (f) { (fv[f.visita_id] = fv[f.visita_id] || []).push(f); });
-    var rutas = []; R[2].forEach(function (f) { rutas.push(f.ruta); });
+    var rutas = []; R[2].forEach(function (f) { rutas.push(thumb(f)); });
     R[0].forEach(function (r) { sinFoto(r.datos_adicionales, rutas); });
     R[1].forEach(function (m) { sinFoto(m.datos_adicionales, rutas); });
     await firmar(rutas);
@@ -138,7 +158,8 @@ var Nube = (function () {
         if (m.precio != null) v.marcas[n].precio = Number(m.precio).toFixed(2);
         var ex = conUrl(m.datos_adicionales); if (Object.keys(ex).length) v.marcas[n].extra = ex;
       });
-      v.fotos = (fv[r.id] || []).map(function (f) { return URLS[f.ruta]; }).filter(Boolean);
+      v.fotos = []; v.fotosFull = [];
+      (fv[r.id] || []).forEach(function (f) { var u = URLS[thumb(f)]; if (u) { v.fotos.push(u); v.fotosFull.push(f.ruta); } });
       v.extra = conUrl(r.datos_adicionales);
       if (r.lat != null) v.gps = { lat: r.lat, lng: r.lng, acc: r.precision_m || 0 };
       v.dist = r.distancia_m || 0; v.fuera = !!r.fuera_de_rango; v.simulado = !!r.simulado;
@@ -195,7 +216,14 @@ var Nube = (function () {
     var base = org + '/' + v.id + '/', n = 0, fotos = [], subidas = [];
     var up = async function (dataUrl) { var ruta = base + (n++) + '.jpg'; await subir(ruta, dataUrl); return ruta; };
     var fx = async function (o) { var r = {}; for (var k of Object.keys(o || {})) { r[k] = esData(o[k]) ? 'foto:' + await up(o[k]) : o[k]; } return r; };
-    for (var i = 0; i < (v.fotos || []).length; i++) { fotos.push(esData(v.fotos[i]) ? await up(v.fotos[i]) : null); }
+    var bigIds = [];
+    for (var i = 0; i < (v.fotos || []).length; i++) {
+      var bid = v.bigs && v.bigs[i], big = bid ? await Big.get(bid) : null;
+      if (big && esData(v.fotos[i])) {
+        var rg = base + 'f' + i + '.jpg'; await subir(rg, big); await subir(base + 'f' + i + '_720.jpg', v.fotos[i]);
+        fotos.push({ ruta: rg, et: 'foto2' }); bigIds.push(bid);
+      } else fotos.push(esData(v.fotos[i]) ? { ruta: await up(v.fotos[i]), et: 'foto' } : null);
+    }
     var ok = atendida(v);
     var fila = { id: v.id, org_id: org, punto_id: v.pdv, vendedor_id: me.id, cuenta_id: v.cuenta || null, estado: ok ? 'atendida' : 'no_visitado', motivo_no_visita: ok ? null : v.motivo, inicio: iso(v.ts), duracion_min: v.dur || 0 };
     var marcasFilas = [];
@@ -212,8 +240,9 @@ var Nube = (function () {
     }
     var r = await sb.from('visitas').upsert(fila, { onConflict: 'id' }); if (r.error) throw r.error;
     if (marcasFilas.length) { r = await sb.from('visita_marcas').upsert(marcasFilas, { onConflict: 'visita_id,marca_id' }); if (r.error) throw r.error; }
-    var ff = fotos.filter(Boolean).map(function (ruta) { return { visita_id: v.id, org_id: org, ruta: ruta, etiqueta: 'foto', inicio: iso(v.ts) }; });
+    var ff = fotos.filter(Boolean).map(function (f) { return { visita_id: v.id, org_id: org, ruta: f.ruta, etiqueta: f.et, inicio: iso(v.ts) }; });
     if (ff.length) { r = await sb.from('fotos').upsert(ff, { onConflict: 'visita_id,ruta', ignoreDuplicates: true }); if (r.error) throw r.error; }
+    bigIds.forEach(function (b) { Big.del(b); });
   }
   api.sincronizar = async function () {
     if (!me || api.syncing || !navigator.onLine) return;

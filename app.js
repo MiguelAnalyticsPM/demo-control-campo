@@ -195,17 +195,22 @@ function fotosExtra(v) {
   Object.keys(v.marcas).forEach(function (k) { Object.keys(v.marcas[k].extra || {}).forEach(function (n) { if (esFoto(v.marcas[k].extra[n])) r.push({ f: v.marcas[k].extra[n], n: k + ' · ' + kn(n) }); }); });
   return r;
 }
-var FOTO_PX = 720, FOTO_Q = 0.72;
-function reducir(file, cb, stamp) {
+var FOTO_PX = 720, FOTO_Q = 0.72, FOTO_BIG = 1600, FOTO_BQ = 0.8;
+function reducir(file, cb, stamp, conGrande) {
   var rd = new FileReader();
   rd.onload = function () {
     var img = new Image();
     img.onload = function () {
-      var s = Math.min(1, FOTO_PX / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      var mx = conGrande ? FOTO_BIG : FOTO_PX, s = Math.min(1, mx / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       if (stamp) { var cx = c.getContext('2d'); cx.fillStyle = 'rgba(0,0,0,.6)'; var fs = Math.max(12, Math.round(Math.max(c.width, c.height) / 40)); cx.fillRect(0, c.height - fs - 8, c.width, fs + 8); cx.fillStyle = '#fff'; cx.font = fs + 'px sans-serif'; cx.fillText(stamp, 5, c.height - 6); }
-      cb(c.toDataURL('image/jpeg', FOTO_Q));
+      var big = conGrande ? c.toDataURL('image/jpeg', FOTO_BQ) : null, c2 = c;
+      if (conGrande) {
+        var s2 = Math.min(1, FOTO_PX / Math.max(c.width, c.height)); c2 = document.createElement('canvas');
+        c2.width = Math.round(c.width * s2); c2.height = Math.round(c.height * s2); c2.getContext('2d').drawImage(c, 0, 0, c2.width, c2.height);
+      }
+      cb(c2.toDataURL('image/jpeg', FOTO_Q), big);
     };
     img.onerror = function () { cb(null); };
     img.src = rd.result;
@@ -558,12 +563,12 @@ document.addEventListener('click', function (e) {
   else if (a === 'punto') {
     var id = pid(b.dataset.id);
     if (cerrada(id)) { toast('Este punto ya fue atendido'); return; }
-    ui.gpsBusy = false; ui.gpsErr = ''; ui.pdv = id; ui.motivos = false; ui.pm = null; ui.marca = null; ui.draft = { checked: false, dist: 0, ts: 0, marcas: {}, venta: null, nv: [], otro: '', fotos: [], extra: {} };
+    ui.gpsBusy = false; ui.gpsErr = ''; ui.pdv = id; ui.motivos = false; ui.pm = null; ui.marca = null; ui.draft = { bigs: [], checked: false, dist: 0, ts: 0, marcas: {}, venta: null, nv: [], otro: '', fotos: [], bigs: [], extra: {} };
   }
   else if (a === 'back') { ui.pdv = null; ui.draft = null; }
   else if (a === 'checkin') gpsCheckin();
   else if (a === 'simcheck') { d.checked = true; d.simulado = true; d.gps = null; d.fuera = false; d.dist = 20 + Math.floor(Math.random() * 60); d.ts = Date.now(); ui.gpsErr = ''; toast('Ubicación simulada'); }
-  else if (a === 'delfoto') d.fotos.splice(+b.dataset.i, 1);
+  else if (a === 'delfoto') { var di = +b.dataset.i; d.fotos.splice(di, 1); var bg = (d.bigs || []).splice(di, 1)[0]; if (bg) Big.del(bg); }
   else if (a === 'xans') {
     var tg = b.dataset.c === 'm' ? (d.marcas[ui.marca] = d.marcas[ui.marca] || {}) : d;
     tg.extra = tg.extra || {};
@@ -616,7 +621,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'salida') {
     var now = Date.now(), marcasV = {};
     Object.keys(d.marcas).forEach(function (k) { if (marcaOk(d, k)) { marcasV[k] = copia(d.marcas[k]); S.ult[ui.pdv] = S.ult[ui.pdv] || {}; S.ult[ui.pdv][k] = { expo: d.marcas[k].expo, quiebre: d.marcas[k].quiebre, precio: d.marcas[k].precio || (S.ult[ui.pdv][k] || ultimo(ui.pdv, k)).precio, ts: now }; } });
-    var vs0 = { id: CLOUD ? uuid() : 'v' + now, pdv: ui.pdv, vend: yo(), ts: now, dur: Math.max(1, Math.round((now - d.ts) / 60000)), venta: d.venta, nv: d.nv.slice(), otro: d.otro || '', marcas: marcasV, fotos: d.fotos.slice(), extra: copia(d.extra || {}), gps: d.gps || null, dist: d.dist, fuera: !!d.fuera, simulado: !!d.simulado }; S.visitas.push(vs0); if (CLOUD) Nube.encolar(vs0);
+    var vs0 = { id: CLOUD ? uuid() : 'v' + now, pdv: ui.pdv, vend: yo(), ts: now, dur: Math.max(1, Math.round((now - d.ts) / 60000)), venta: d.venta, nv: d.nv.slice(), otro: d.otro || '', marcas: marcasV, fotos: d.fotos.slice(), bigs: (d.bigs || []).slice(), extra: copia(d.extra || {}), gps: d.gps || null, dist: d.dist, fuera: !!d.fuera, simulado: !!d.simulado }; S.visitas.push(vs0); if (CLOUD) Nube.encolar(vs0);
     S.hechas.push(ui.pdv); save(); toast('Visita registrada'); ui.pdv = null; ui.draft = null;
   }
   else if (a === 'reset') { var cfg0 = S.cfg, geo0 = S.geo; S = seed(); S.cfg = cfg0; S.geo = geo0; S.user = 'ana@demo.pe'; save(); toast('Datos reiniciados'); }
@@ -670,10 +675,10 @@ document.addEventListener('change', function (e) {
   var draft = ui.draft, files = Array.prototype.slice.call(inp.files || []), pend = files.length;
   if (!pend) return;
   files.forEach(function (f) {
-    reducir(f, function (url) {
-      if (url) draft.fotos.push(url);
+    reducir(f, function (url, big) {
+      if (url) { draft.fotos.push(url); draft.bigs = draft.bigs || []; var bid = ''; if (big) { bid = uuid(); Big.put(bid, big); } draft.bigs.push(bid); }
       if (--pend === 0 && ui.draft === draft) render();
-    }, sello());
+    }, sello(), CLOUD);
   });
 });
 
@@ -704,16 +709,20 @@ function descargarFotos() {
   visitasFiltradas().forEach(function (v) {
     var p = pdvById(v.pdv) || { name: 'punto' }, base = dkey(v.ts) + '_' + clean(v.vend) + '_' + clean(p.name);
     fotosExtra(v).forEach(function (x, i) { items.push({ f: x.f, n: base + '_' + clean(x.n) + '.jpg' }); });
-    (v.fotos || []).forEach(function (f, i) { if (esFoto(f)) items.push({ f: f, n: base + '_' + (i + 1) + '.jpg' }); });
+    (v.fotos || []).forEach(function (f, i) { if (esFoto(f)) items.push({ f: f, ruta: v.fotosFull && v.fotosFull[i], n: base + '_' + (i + 1) + '.jpg' }); });
   });
   if (!items.length) { toast('No hay fotos con estos filtros'); return; }
   ui.zip = true; render();
   var zip = new JSZip(), usados = {}, fallas = 0;
-  Promise.all(items.map(function (it) {
+  var rutas = items.map(function (it) { return it.ruta; }).filter(Boolean);
+  (CLOUD && rutas.length ? Nube.firmar(rutas) : Promise.resolve()).catch(function () {}).then(function () {
+    items.forEach(function (it) { var u = it.ruta && Nube.url(it.ruta); if (u) it.f = u; });
+    return Promise.all(items.map(function (it) {
     return fetch(it.f).then(function (r) { if (!r.ok) throw new Error('x'); return r.blob(); }).then(function (b) {
       var n = it.n, k = 1; while (usados[n]) { n = it.n.replace(/\.jpg$/, '_' + (++k) + '.jpg'); } usados[n] = 1; zip.file(n, b);
     }).catch(function () { fallas++; });
-  })).then(function () { return zip.generateAsync({ type: 'blob' }); }).then(function (blob) {
+    }));
+  }).then(function () { return zip.generateAsync({ type: 'blob' }); }).then(function (blob) {
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'fotos_' + hoy() + '.zip'; document.body.appendChild(a); a.click(); a.remove();
     toast('Fotos descargadas: ' + (items.length - fallas) + (fallas ? ' (' + fallas + ' no se pudieron bajar)' : ''));
   }).catch(function () { toast('No se pudo crear el zip'); }).then(function () { ui.zip = false; render(); });
