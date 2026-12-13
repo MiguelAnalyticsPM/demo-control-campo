@@ -72,6 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
+var VERSION = '13-dic b4';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -247,7 +248,7 @@ function loginView() {
     '<div class="field"><label for="p">Clave</label><input id="p" type="password" required></div>' +
     '<div class="err" id="err" role="alert">' + ui.err + '</div>' +
     '<button class="btn" type="submit">Ingresar</button>' +
-    '<div class="hint"><b>Cuentas de prueba</b><br>Vendedora: ana@demo.pe<br>Gerente: gerente@demo.pe<br>Clave de ambas: demo2026</div>' +
+    '<div class="hint"><b>Cuentas de prueba</b><br>Vendedora: ana@demo.pe<br>Gerente: gerente@demo.pe<br>Clave de ambas: demo2026<br><span style="opacity:.6">Versión ' + VERSION + '</span></div>' +
     '</form>');
   $('#f').addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -647,6 +648,7 @@ document.addEventListener('click', function (e) {
     it.excepto = it.excepto || []; var jx = it.excepto.indexOf(px);
     if (jx >= 0) it.excepto.splice(jx, 1); else it.excepto.push(px); ui.q = ''; save();
   }
+  else if (a === 'reintentar') { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('sb-') === 0) localStorage.removeItem(k); }); } catch (x) {} location.reload(); return; }
   else if (a === 'nxabrir') ui.nxOpen = true;
   else if (a === 'zipfotos') { descargarFotos(); }
   else if (a === 'refrescar') { Nube.refrescar(); Nube.sincronizar(); toast('Actualizando…'); return; }
@@ -771,4 +773,10 @@ function exportar() {
 if (typeof claude !== 'undefined' && claude && claude.use) {
   claude.use('downloads').then(function (api) { if (api) { DL.mode = 'art'; DL.api = api; render(); } }, function () {});
 } else { DL.mode = 'anchor'; }
-if (CLOUD) { el('<div class="login"><p class="note">Conectando…</p></div>'); Nube.arrancar(); } else render();
+if (CLOUD) {
+  el('<div class="login"><p class="note" id="conn">Conectando…</p></div>'); Nube.arrancar();
+  setTimeout(function () {
+    var c = document.getElementById('conn');
+    if (c) c.insertAdjacentHTML('afterend', '<p class="note">Está tardando más de lo normal (paso: ' + esc(Nube.paso) + ').</p><button class="btn" data-act="reintentar">Reintentar desde cero</button>');
+  }, 12000);
+} else render();
