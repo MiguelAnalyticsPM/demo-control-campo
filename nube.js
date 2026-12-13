@@ -193,7 +193,7 @@ var Nube = (function () {
     return R[0].map(function (r) {
       var v = { id: r.id, pdv: r.punto_id, vend: PN[r.vendedor_id] || '', ts: Date.parse(r.inicio), dur: r.duracion_min || 0, vid: r.vendedor_id };
       if (r.estado === 'no_visitado') { Object.assign(v, noVis(r.motivo_no_visita || '')); v.aus = /^Ausencia del vendedor/.test(v.motivo); return v; }
-      v.estado = 'ok'; v.venta = r.venta === true ? 'Sí' : (r.venta === false ? 'No' : ''); v.nv = r.motivos_no_venta || []; v.otro = r.otro_motivo || '';
+      v.estado = 'ok'; v.venta = r.venta === true ? 'Sí' : (r.venta === false ? 'No' : ''); v.nv = r.motivos_no_venta || []; v.monto = r.monto_venta; v.unidades = r.unidades_venta; v.otro = r.otro_motivo || '';
       v.marcas = {};
       (mv[r.id] || []).forEach(function (m) {
         var n = mid[m.marca_id]; if (!n) return;
@@ -281,6 +281,8 @@ var Nube = (function () {
     var marcasFilas = [];
     if (ok) {
       fila.venta = v.venta === 'Sí' ? true : (v.venta === 'No' ? false : null);
+      fila.monto_venta = v.monto !== undefined && v.monto !== '' && !isNaN(Number(v.monto)) ? Number(v.monto) : null;
+      fila.unidades_venta = v.unidades !== undefined && v.unidades !== '' && !isNaN(Number(v.unidades)) ? Math.round(Number(v.unidades)) : null;
       fila.motivos_no_venta = v.nv || []; fila.otro_motivo = v.otro || null;
       if (v.gps) { fila.lat = v.gps.lat; fila.lng = v.gps.lng; fila.precision_m = v.gps.acc; }
       fila.distancia_m = v.dist || 0; fila.fuera_de_rango = !!v.fuera; fila.simulado = !!v.simulado;
