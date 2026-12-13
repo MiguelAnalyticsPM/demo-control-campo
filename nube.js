@@ -1,0 +1,281 @@
+'use strict';
+/* Conexión con Supabase (bloque 3): login, guardar visitas y fotos (con cola sin señal) y leer para el panel.
+   Si no hay config.js o la dirección trae ?local=1, la demo sigue funcionando solo en el navegador. */
+var CLOUD = !!(window.SUPABASE_URL && window.supabase && !/[?&]local=1/.test(location.search));
+function uuid() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+}
+function pid(s) { return /^\d+$/.test(String(s)) ? +s : s; }
+
+var Nube = (function () {
+  var sb = null, me = null, org = null;
+  var CU = {}, CUID = {}, PN = {}, URLS = {}, known = { marcas: {}, objetivos: {}, datos_adicionales: {} };
+  var api = { me: null, vis: [], aus: {}, ult: {}, snap: '', syncing: false, tmr: null, refrescando: false };
+
+  function iso(ts) { return new Date(ts).toISOString(); }
+  function dia0() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function fecha(ts) { return dkey(ts); }
+  function err(e) { return (e && (e.message || e.error_description)) || String(e); }
+  async function todas(mk) {
+    var out = [], from = 0, step = 1000;
+    for (;;) {
+      var r = await mk().range(from, from + step - 1);
+      if (r.error) throw r.error;
+      out = out.concat(r.data || []);
+      if (!r.data || r.data.length < step) break;
+      from += step;
+    }
+    return out;
+  }
+  function esData(x) { return typeof x === 'string' && x.indexOf('data:image') === 0; }
+  function snapshot() { return JSON.stringify({ c: S.cfg.clientes, m: S.cfg.marcas, o: S.cfg.objetivos, x: S.cfg.extras }); }
+
+  /* ----- Sesión ----- */
+  api.iniciar = function () { sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } }); api.sb = sb; };
+  api.arrancar = async function () {
+    api.iniciar();
+    try {
+      var s = await sb.auth.getSession();
+      if (s.data && s.data.session) { await api.cargar(s.data.session.user); return; }
+    } catch (e) { ui.err = 'No se pudo conectar: ' + err(e); }
+    S.user = null; render();
+  };
+  api.login = async function (email, pass) {
+    var r = await sb.auth.signInWithPassword({ email: email, password: pass });
+    if (r.error) throw r.error;
+    await api.cargar(r.data.user);
+  };
+  api.salir = async function () { clearInterval(api.tmr); try { await sb.auth.signOut(); } catch (e) {} me = null; api.me = null; S.user = null; };
+
+  /* ----- Cargar configuración, puntos y ruta ----- */
+  api.cargar = async function (user) {
+    var pf = await sb.from('perfiles').select('*').eq('id', user.id).single();
+    if (pf.error) throw pf.error;
+    me = pf.data; api.me = me; org = me.org_id; api.org = org;
+    var q = function (t) { return todas(function () { return sb.from(t).select('*').order('id'); }); };
+    var R = await Promise.all([q('cuentas'), q('perfiles'), q('marcas'), q('objetivos'), q('datos_adicionales'), q('puntos'), q('ruta_puntos')]);
+    var cuentas = R[0], perfiles = R[1], marcas = R[2], objs = R[3], extras = R[4], puntos = R[5], ruta = R[6];
+    CU = {}; CUID = {}; PN = {};
+    cuentas.forEach(function (c) { CU[c.id] = c.nombre; CUID[c.nombre] = c.id; });
+    perfiles.forEach(function (p) { PN[p.id] = p.nombre; });
+    var cfg = { clientes: cuentas.map(function (c) { return c.nombre; }), marcas: [], objetivos: [], extras: [] };
+    known = { marcas: {}, objetivos: {}, datos_adicionales: {} };
+    marcas.forEach(function (m) { cfg.marcas.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); known.marcas[m.id] = JSON.stringify(m.excepto || []); });
+    objs.forEach(function (m) { cfg.objetivos.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); known.objetivos[m.id] = JSON.stringify(m.excepto || []); });
+    extras.forEach(function (x) { cfg.extras.push({ _id: x.id, n: x.nombre, cliente: CU[x.cuenta_id], tipo: x.tipo, alcance: x.alcance, opciones: x.opciones || [], foto: !!x.con_foto, excepto: x.excepto || [] }); known.datos_adicionales[x.id] = JSON.stringify(x.excepto || []); });
+    S.cfg = cfg; api.snap = snapshot();
+    VENDS.length = 0;
+    perfiles.filter(function (p) { return p.rol === 'vendedor'; }).forEach(function (p) { VENDS.push({ n: p.nombre, cli: CU[p.cuenta_id] || '', id: p.id }); });
+    USERS.length = 0; USERS.push({ email: user.email, name: me.nombre, role: me.rol });
+    S.user = user.email;
+    var duenio = {}; ruta.forEach(function (r) { if (!duenio[r.punto_id]) duenio[r.punto_id] = PN[r.vendedor_id] || ''; });
+    TODOS.length = 0; S.geo = {};
+    puntos.forEach(function (p) {
+      TODOS.push({ id: p.id, name: p.nombre, addr: p.direccion || '', distrito: p.distrito || '', zona: p.zona || '', cadena: p.cadena || '', v: duenio[p.id] || '', hora: '' });
+      if (p.lat != null) S.geo[p.id] = { lat: p.lat, lng: p.lng };
+    });
+    PUNTOS.length = 0;
+    ruta.filter(function (r) { return r.vendedor_id === me.id; }).sort(function (a, b) { return a.orden - b.orden; }).forEach(function (r) {
+      var p = TODOS.filter(function (x) { return x.id === r.punto_id; })[0];
+      if (p) PUNTOS.push(Object.assign({}, p, { hora: r.hora || '', v: me.nombre }));
+    });
+    S.cola = (S.cola || []).filter(function (v) { return v.vid === me.id; });
+    S.colaA = (S.colaA || []).filter(function (a) { return a.vid === me.id; });
+    if (S.startedAt && fecha(S.startedAt) !== hoy()) { S.started = false; S.startedAt = null; }
+    await api.refrescar(true);
+    clearInterval(api.tmr);
+    api.tmr = setInterval(function () { api.sincronizar(); if (me && me.rol === 'gerente') api.refrescar(); }, 60000);
+    api.sincronizar();
+  };
+
+  /* ----- Leer visitas ----- */
+  async function firmar(paths) {
+    var nuevos = paths.filter(function (p) { return p && !URLS[p]; });
+    for (var i = 0; i < nuevos.length; i += 100) {
+      var r = await sb.storage.from('fotos').createSignedUrls(nuevos.slice(i, i + 100), 3600);
+      (r.data || []).forEach(function (x) { if (x.signedUrl) URLS[x.path] = x.signedUrl; });
+    }
+  }
+  function sinFoto(o, rutas) {
+    var r = {}; Object.keys(o || {}).forEach(function (k) {
+      var x = o[k]; if (typeof x === 'string' && x.indexOf('foto:') === 0) { rutas.push(x.slice(5)); r[k] = x; } else r[k] = x;
+    }); return r;
+  }
+  function conUrl(o) {
+    var r = {}; Object.keys(o || {}).forEach(function (k) { var x = o[k]; r[k] = (typeof x === 'string' && x.indexOf('foto:') === 0) ? (URLS[x.slice(5)] || '') : x; }); return r;
+  }
+  api.leer = async function (dias, soloMias) {
+    var desde = iso(Date.now() - dias * 86400000);
+    var vq = function () { var b = sb.from('visitas').select('*').gte('inicio', desde).order('inicio', { ascending: false }).order('id'); return soloMias ? b.eq('vendedor_id', me.id) : b; };
+    var mq = function () { var b = sb.from('visita_marcas').select('*').gte('inicio', desde).order('id'); return b; };
+    var fq = function () { return sb.from('fotos').select('*').gte('inicio', desde).order('id'); };
+    var R = await Promise.all([todas(vq), todas(mq), todas(fq)]);
+    var mid = {}; S.cfg.marcas.forEach(function (m) { mid[m._id] = m.n; });
+    var mv = {}; R[1].forEach(function (m) { (mv[m.visita_id] = mv[m.visita_id] || []).push(m); });
+    var fv = {}; R[2].forEach(function (f) { (fv[f.visita_id] = fv[f.visita_id] || []).push(f); });
+    var rutas = []; R[2].forEach(function (f) { rutas.push(f.ruta); });
+    R[0].forEach(function (r) { sinFoto(r.datos_adicionales, rutas); });
+    R[1].forEach(function (m) { sinFoto(m.datos_adicionales, rutas); });
+    await firmar(rutas);
+    return R[0].map(function (r) {
+      var v = { id: r.id, pdv: r.punto_id, vend: PN[r.vendedor_id] || '', ts: Date.parse(r.inicio), dur: r.duracion_min || 0, vid: r.vendedor_id };
+      if (r.estado === 'no_visitado') { Object.assign(v, noVis(r.motivo_no_visita || '')); v.aus = /^Ausencia del vendedor/.test(v.motivo); return v; }
+      v.estado = 'ok'; v.venta = r.venta === true ? 'Sí' : (r.venta === false ? 'No' : ''); v.nv = r.motivos_no_venta || []; v.otro = r.otro_motivo || '';
+      v.marcas = {};
+      (mv[r.id] || []).forEach(function (m) {
+        var n = mid[m.marca_id]; if (!n) return;
+        v.marcas[n] = { expo: m.exhibicion_correcta ? 'Sí' : 'No', quiebre: m.quiebre ? 'Sí' : 'No' };
+        if (m.precio != null) v.marcas[n].precio = Number(m.precio).toFixed(2);
+        var ex = conUrl(m.datos_adicionales); if (Object.keys(ex).length) v.marcas[n].extra = ex;
+      });
+      v.fotos = (fv[r.id] || []).map(function (f) { return URLS[f.ruta]; }).filter(Boolean);
+      v.extra = conUrl(r.datos_adicionales);
+      if (r.lat != null) v.gps = { lat: r.lat, lng: r.lng, acc: r.precision_m || 0 };
+      v.dist = r.distancia_m || 0; v.fuera = !!r.fuera_de_rango; v.simulado = !!r.simulado;
+      return v;
+    });
+  };
+  api.refrescar = async function (primera) {
+    if (api.refrescando) return; api.refrescando = true;
+    try {
+      var vendedor = me.rol !== 'gerente';
+      var vs = await api.leer(vendedor ? 30 : 31, vendedor);
+      var au = await sb.from('ausencias').select('*').gte('fecha', fecha(Date.now())).order('id');
+      api.aus = {}; (au.data || []).forEach(function (a) { api.aus[PN[a.vendedor_id] || '?'] = a.motivo; });
+      if (vendedor) {
+        var h0 = dia0(), hoyV = vs.filter(function (v) { return v.ts >= h0; });
+        var pend = S.cola.filter(function (v) { return !hoyV.some(function (x) { return x.id === v.id; }) && v.ts >= h0; });
+        S.visitas = hoyV.concat(pend);
+        S.hechas = []; S.just = {}; S.ausente = null;
+        S.visitas.forEach(function (v) { if (v.aus) return; if (atendida(v)) S.hechas.push(v.pdv); else S.just[v.pdv] = v.motivo; });
+        if (api.aus[me.nombre]) S.ausente = api.aus[me.nombre];
+        (S.colaA || []).forEach(function (a) { if (a.fecha === hoy()) S.ausente = a.motivo; });
+        api.ult = {};
+        vs.slice().sort(function (a, b) { return a.ts - b.ts; }).forEach(function (v) {
+          if (!atendida(v)) return;
+          Object.keys(v.marcas).forEach(function (k) { (api.ult[v.pdv] = api.ult[v.pdv] || {})[k] = { expo: v.marcas[k].expo, quiebre: v.marcas[k].quiebre, precio: v.marcas[k].precio, ts: v.ts }; });
+        });
+      } else {
+        api.vis = vs;
+      }
+      api.error = '';
+    } catch (e) { api.error = err(e); if (!primera) toast('No se pudo actualizar: ' + api.error); else throw e; }
+    finally { api.refrescando = false; }
+    var a = document.activeElement;
+    if (!primera && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render();
+  };
+
+  /* ----- Guardar visitas (con cola) ----- */
+  api.encolar = function (v) { v.vid = me.id; v.cuenta = CUID[miCli()] || me.cuenta_id || null; S.cola.push(v); save(); api.sincronizar(); };
+  api.encolarAus = function (motivo) { S.colaA = S.colaA.filter(function (a) { return a.fecha !== hoy(); }); S.colaA.push({ vid: me.id, fecha: hoy(), motivo: motivo }); save(); };
+  api.quitarAus = async function () {
+    S.colaA = (S.colaA || []).filter(function (a) { return a.fecha !== hoy(); });
+    S.cola = S.cola.filter(function (v) { return !v.aus; }); save();
+    try {
+      await sb.from('ausencias').delete().eq('vendedor_id', me.id).eq('fecha', hoy());
+      await sb.from('visitas').delete().eq('vendedor_id', me.id).eq('estado', 'no_visitado').like('motivo_no_visita', 'Ausencia del vendedor%').gte('inicio', iso(dia0()));
+    } catch (e) { toast('No se pudo quitar en la nube: ' + err(e)); }
+  };
+  async function subir(ruta, dataUrl) {
+    var blob = await (await fetch(dataUrl)).blob();
+    var r = await sb.storage.from('fotos').upload(ruta, blob, { contentType: 'image/jpeg', upsert: true });
+    if (r.error) throw r.error;
+  }
+  async function enviar(v) {
+    var base = org + '/' + v.id + '/', n = 0, fotos = [], subidas = [];
+    var up = async function (dataUrl) { var ruta = base + (n++) + '.jpg'; await subir(ruta, dataUrl); return ruta; };
+    var fx = async function (o) { var r = {}; for (var k of Object.keys(o || {})) { r[k] = esData(o[k]) ? 'foto:' + await up(o[k]) : o[k]; } return r; };
+    for (var i = 0; i < (v.fotos || []).length; i++) { fotos.push(esData(v.fotos[i]) ? await up(v.fotos[i]) : null); }
+    var ok = atendida(v);
+    var fila = { id: v.id, org_id: org, punto_id: v.pdv, vendedor_id: me.id, cuenta_id: v.cuenta || null, estado: ok ? 'atendida' : 'no_visitado', motivo_no_visita: ok ? null : v.motivo, inicio: iso(v.ts), duracion_min: v.dur || 0 };
+    var marcasFilas = [];
+    if (ok) {
+      fila.venta = v.venta === 'Sí' ? true : (v.venta === 'No' ? false : null);
+      fila.motivos_no_venta = v.nv || []; fila.otro_motivo = v.otro || null;
+      if (v.gps) { fila.lat = v.gps.lat; fila.lng = v.gps.lng; fila.precision_m = v.gps.acc; }
+      fila.distancia_m = v.dist || 0; fila.fuera_de_rango = !!v.fuera; fila.simulado = !!v.simulado;
+      fila.datos_adicionales = await fx(v.extra);
+      for (var k of Object.keys(v.marcas || {})) {
+        var m = v.marcas[k], mc = S.cfg.marcas.filter(function (x) { return x.n === k; })[0]; if (!mc) continue;
+        marcasFilas.push({ visita_id: v.id, org_id: org, marca_id: mc._id, exhibicion_correcta: m.expo === 'Sí', quiebre: m.quiebre === 'Sí', precio: m.precio ? Number(m.precio) : null, datos_adicionales: await fx(m.extra), inicio: iso(v.ts) });
+      }
+    }
+    var r = await sb.from('visitas').upsert(fila, { onConflict: 'id' }); if (r.error) throw r.error;
+    if (marcasFilas.length) { r = await sb.from('visita_marcas').upsert(marcasFilas, { onConflict: 'visita_id,marca_id' }); if (r.error) throw r.error; }
+    var ff = fotos.filter(Boolean).map(function (ruta) { return { visita_id: v.id, org_id: org, ruta: ruta, etiqueta: 'foto', inicio: iso(v.ts) }; });
+    if (ff.length) { r = await sb.from('fotos').upsert(ff, { onConflict: 'visita_id,ruta', ignoreDuplicates: true }); if (r.error) throw r.error; }
+  }
+  api.sincronizar = async function () {
+    if (!me || api.syncing || !navigator.onLine) return;
+    if (!(S.cola || []).length && !(S.colaA || []).length) return;
+    api.syncing = true; var fallo = null, n = 0;
+    try {
+      for (var a of (S.colaA || []).slice()) {
+        await sb.from('ausencias').delete().eq('vendedor_id', me.id).eq('fecha', a.fecha);
+        var r = await sb.from('ausencias').insert({ org_id: org, vendedor_id: me.id, fecha: a.fecha, motivo: a.motivo });
+        if (r.error) throw r.error;
+        S.colaA = S.colaA.filter(function (x) { return x !== a && !(x.fecha === a.fecha); }); save();
+      }
+      for (var v of S.cola.slice()) {
+        await enviar(v); n++;
+        S.cola = S.cola.filter(function (x) { return x.id !== v.id; }); save();
+      }
+    } catch (e) { fallo = err(e); }
+    api.syncing = false; api.fallo = fallo;
+    if (n && !fallo) toast('Enviado a la nube: ' + n + (n === 1 ? ' visita' : ' visitas'));
+    if (fallo) { toast('No se pudo enviar (se reintenta solo): ' + fallo); }
+    var ac = document.activeElement;
+    if (!(ac && /^(INPUT|TEXTAREA|SELECT)$/.test(ac.tagName))) render();
+  };
+  api.pendientes = function () { return (S.cola || []).length + (S.colaA || []).length; };
+  api.ubicar = async function (id, lat, lng) {
+    try { await sb.from('puntos').update({ lat: lat, lng: lng }).eq('id', id).is('lat', null); } catch (e) {}
+  };
+
+  /* ----- Cambios de configuración del gerente ----- */
+  var cfgBusy = false, cfgOtra = false;
+  api.cfgSync = async function () {
+    if (!me || me.rol !== 'gerente' || snapshot() === api.snap) return;
+    if (cfgBusy) { cfgOtra = true; return; }
+    cfgBusy = true;
+    try {
+      for (var c of S.cfg.clientes) {
+        if (CUID[c]) continue;
+        var id = uuid(); var r = await sb.from('cuentas').insert({ id: id, org_id: org, nombre: c }); if (r.error) throw r.error;
+        CUID[c] = id; CU[id] = c;
+      }
+      var tablas = [['marcas', S.cfg.marcas], ['objetivos', S.cfg.objetivos], ['datos_adicionales', S.cfg.extras]];
+      for (var t of tablas) {
+        var tabla = t[0], lista = t[1], vivos = {};
+        for (var it of lista.slice()) {
+          if (!it._id) {
+            it._id = uuid();
+            var fila = { id: it._id, org_id: org, cuenta_id: CUID[it.cliente], nombre: it.n, excepto: it.excepto || [] };
+            if (tabla === 'datos_adicionales') { fila.tipo = it.tipo; fila.alcance = it.alcance; fila.opciones = it.opciones || []; fila.con_foto = !!it.foto; }
+            var r2 = await sb.from(tabla).insert(fila); if (r2.error) throw r2.error;
+            known[tabla][it._id] = JSON.stringify(it.excepto || []);
+          } else if (known[tabla][it._id] !== JSON.stringify(it.excepto || [])) {
+            var r3 = await sb.from(tabla).update({ excepto: it.excepto || [] }).eq('id', it._id); if (r3.error) throw r3.error;
+            known[tabla][it._id] = JSON.stringify(it.excepto || []);
+          }
+          vivos[it._id] = 1;
+        }
+        for (var kid of Object.keys(known[tabla])) {
+          if (vivos[kid]) continue;
+          var r4 = await sb.from(tabla).delete().eq('id', kid);
+          if (r4.error) { var e2 = new Error(r4.error.code === '23503' ? 'No se puede quitar: ya tiene visitas registradas' : r4.error.message); e2.recargar = true; throw e2; }
+          delete known[tabla][kid];
+        }
+      }
+      api.snap = snapshot();
+    } catch (e) {
+      toast(err(e));
+      try { await api.cargar({ id: me.id, email: USERS[0].email }); } catch (x) {}
+    }
+    cfgBusy = false;
+    if (cfgOtra) { cfgOtra = false; api.cfgSync(); }
+  };
+  return api;
+})();
+window.addEventListener('online', function () { if (CLOUD) Nube.sincronizar(); });

@@ -54,7 +54,8 @@ PUNTOS.concat(OTROS).forEach(function (p) { p.distrito = p.zona; p.zona = ZMAP[p
 /* Equipos y personal (ejemplo). Luis R. figura ausente por enfermedad. */
 var VENDS = [{ n: 'Ana P.', cli: 'Cuenta Alfa' }, { n: 'Carlos M.', cli: 'Cuenta Alfa' }, { n: 'Luis R.', cli: 'Cuenta Alfa' }, { n: 'Diana T.', cli: 'Cuenta Beta' }, { n: 'Jorge Q.', cli: 'Cuenta Beta' }];
 function cliV(n) { var v = VENDS.filter(function (x) { return x.n === n; })[0]; return v ? v.cli : ''; }
-function miCli() { return cliV('Ana P.'); }
+function yo() { return CLOUD && Nube.me ? Nube.me.nombre : 'Ana P.'; }
+function miCli() { return cliV(yo()); }
 var AUS0 = { 'Luis R.': 'Enfermedad' };
 var AUS = ['Enfermedad', 'Permiso', 'Emergencia familiar', 'Problema de transporte', 'Otro motivo'];
 var TODOS = PUNTOS.concat(OTROS);
@@ -75,7 +76,7 @@ var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 function copia(o) { return JSON.parse(JSON.stringify(o)); }
-function seed() { return { user: null, started: false, startedAt: null, hechas: [], just: {}, ausente: null, geo: {}, cfg: copia(CFG0), visitas: [], ult: {} }; }
+function seed() { return { cola: [], colaA: [], user: null, started: false, startedAt: null, hechas: [], just: {}, ausente: null, geo: {}, cfg: copia(CFG0), visitas: [], ult: {} }; }
 function load() {
   try { var r = localStorage.getItem(KEY); if (r) { r = r.replace(/Cliente (Alfa|Beta)/g, 'Cuenta $1'); var o = JSON.parse(r); o.cfg = o.cfg || copia(CFG0); o.cfg.extras = o.cfg.extras || []; o.cfg.clientes = o.cfg.clientes || ['Cuenta Alfa', 'Cuenta Beta']; o.cfg.marcas.forEach(function (m) { if (!m.cliente) m.cliente = m.n === 'Marca C' ? 'Cuenta Beta' : 'Cuenta Alfa'; }); o.cfg.extras.forEach(function (x) { if (!x.cliente) x.cliente = o.cfg.clientes[0]; }); if (o.cfg.objetivos.some(function (m) { return !m.cliente; })) { var oo = o.cfg.objetivos; o.cfg.objetivos = []; o.cfg.clientes.forEach(function (c) { oo.forEach(function (m) { o.cfg.objetivos.push({ n: m.n, cliente: c, excepto: (m.excepto || []).slice() }); }); }); } o.geo = o.geo || {}; if (!o.cfg.d) { o.cfg.d = 1; if (!o.cfg.marcas.some(function (m) { return m.n === 'Marca D'; })) o.cfg.marcas.push({ n: 'Marca D', cliente: 'Cuenta Beta', excepto: [] }); } o.visitas = o.visitas || []; o.ult = o.ult || {}; return o; } } catch (e) {}
   return seed();
@@ -113,11 +114,12 @@ function faltanDe(d) {
 function hash(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100003; return h; }
 /* Último dato registrado de una marca en un punto (ejemplo, o lo que se registró en esta demo) */
 function ultimo(pid, marca) {
+  if (CLOUD) { var uc = Nube.ult[pid] && Nube.ult[pid][marca]; return uc || { expo: 'sin dato', quiebre: 'sin dato', precio: '', sin: true }; }
   if (S.ult[pid] && S.ult[pid][marca]) return S.ult[pid][marca];
   var h = hash(marca) + pid * 7;
   return { expo: h % 3 === 0 ? 'No' : 'Sí', quiebre: h % 4 === 0 ? 'Sí' : 'No', precio: (3 + (h % 60) / 10).toFixed(2), dias: 3 + (h % 5) * 2 };
 }
-function haceTxt(u) { if (u.ts) { var m = Math.round((Date.now() - u.ts) / 60000); return m < 1 ? 'hace un momento' : (m < 60 ? 'hace ' + m + ' min' : 'hoy'); } return 'hace ' + u.dias + ' días'; }
+function haceTxt(u) { if (u.sin) return 'primera vez'; if (u.ts) { var m = Math.round((Date.now() - u.ts) / 60000); return m < 1 ? 'hace un momento' : (m < 60 ? 'hace ' + m + ' min' : 'hoy'); } return 'hace ' + u.dias + ' días'; }
 function noVis(m) { return { dur: 0, estado: 'no', motivo: m, venta: '', nv: [], otro: '', marcas: {}, fotos: [], extra: {} }; }
 var SEEDV = (function () {
   var out = [], s = 7;
@@ -139,8 +141,8 @@ var SEEDV = (function () {
 })();
 [[3, 'Local cerrado'], [9, 'Sin acceso']].forEach(function (x) { var v = SEEDV[x[0]]; v.estado = 'no'; v.motivo = x[1]; v.marcas = {}; v.fotos = []; v.venta = ''; v.nv = []; v.dur = 0; });
 function atendida(v) { return v.estado !== 'no'; }
-function visitasTodas() { return SEEDV.concat(S.visitas); }
-function ausentes() { var o = copia(AUS0); if (S.ausente) o['Ana P.'] = S.ausente; return o; }
+function visitasTodas() { return CLOUD ? Nube.vis : SEEDV.concat(S.visitas); }
+function ausentes() { if (CLOUD) return Nube.aus; var o = copia(AUS0); if (S.ausente) o['Ana P.'] = S.ausente; return o; }
 function vendsF() { return VENDS.filter(function (v) { return !cliSel() || v.cli === cliSel(); }); }
 function cliSel() { return ui.cliente && ui.cliente !== '*' ? ui.cliente : ''; }
 function marcasCli() { return S.cfg.marcas.filter(function (m) { return !cliSel() || m.cliente === cliSel(); }); }
@@ -163,7 +165,7 @@ function gpsCheckin() {
     ui.gpsBusy = false; if (ui.draft !== d) return;
     var c = pos.coords, ref = S.geo[pid], dist = ref ? metros(ref.lat, ref.lng, c.latitude, c.longitude) : 0;
     d.checked = true; d.simulado = false; d.ts = Date.now(); d.gps = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy || 0) };
-    d.refNueva = !ref; if (!ref) { S.geo[pid] = { lat: c.latitude, lng: c.longitude }; save(); }
+    d.refNueva = !ref; if (!ref) { S.geo[pid] = { lat: c.latitude, lng: c.longitude }; save(); if (CLOUD) Nube.ubicar(pid, c.latitude, c.longitude); }
     d.dist = Math.round(dist); d.fuera = dist > 100; render();
   }, function (e) {
     ui.gpsBusy = false; if (ui.draft !== d) return;
@@ -179,7 +181,7 @@ function gpsTxt(v) {
   if (v.gps) return ' · check-in ' + (v.fuera ? '<b class="err">fuera de rango</b>' : 'en rango') + ' (a ' + v.dist + ' m, ±' + v.gps.acc + ' m) <a href="https://www.google.com/maps?q=' + v.gps.lat + ',' + v.gps.lng + '" target="_blank" rel="noopener">ver en mapa</a>';
   return v.simulado ? ' · ubicación simulada' : '';
 }
-function esFoto(x) { return typeof x === 'string' && x.indexOf('data:image') === 0; }
+function esFoto(x) { return typeof x === 'string' && (x.indexOf('data:image') === 0 || x.indexOf('/storage/v1/object/sign/') > 0); }
 function xval(x) { return esFoto(x) ? '<span class="th" style="display:inline-block;width:56px;height:56px;vertical-align:middle"><img alt="Foto del dato adicional" src="' + x + '"></span>' : '<b>' + esc(x) + '</b>'; }
 function xsTxt(v) {
   var xs = [];
@@ -244,6 +246,11 @@ function loginView() {
   $('#f').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var e = $('#e').value.trim().toLowerCase(), p = $('#p').value;
+    if (CLOUD) {
+      ui.err = ''; $('#err').textContent = 'Ingresando…';
+      Nube.login(e, p).then(function () { ui.err = ''; ui.tab = 'ruta'; ui.pdv = null; save(); render(); }, function (x) { ui.err = /Invalid login/i.test(x && x.message) ? 'Correo o clave incorrectos.' : 'No se pudo ingresar: ' + ((x && x.message) || x); loginView(); });
+      return;
+    }
     var u = USERS.filter(function (x) { return x.email === e && x.pass === p; })[0];
     if (!u) { ui.err = 'Correo o clave incorrectos.'; loginView(); return; }
     ui.err = ''; S.user = u.email; save(); render();
@@ -343,6 +350,11 @@ function fichaView() {
     '</div></main>');
 }
 
+function pendHtml() {
+  if (!CLOUD) return '';
+  var n = Nube.pendientes(); if (!n) return '';
+  return '<div class="start" style="margin:8px 12px"><b>' + n + (n === 1 ? ' registro pendiente' : ' registros pendientes') + ' por enviar</b><span class="note">' + (navigator.onLine ? 'Se envían solos; puedes forzarlo.' : 'Sin señal: se envían cuando vuelva.') + '</span><button class="btn g" data-act="sincr">Enviar ahora</button></div>';
+}
 function vendedorView(u) {
   if (ui.pdv) return fichaView();
   var done = S.hechas.length + Object.keys(S.just).length, total = PUNTOS.length;
@@ -355,7 +367,7 @@ function vendedorView(u) {
     body = start + PUNTOS.map(function (p) {
       var chip = S.hechas.indexOf(p.id) >= 0 ? '<span class="st ok">Hecha</span>' : (S.just[p.id] ? '<span class="st j">Justificada</span>' : (S.ausente ? '<span class="st w">No visitado</span>' : ''));
       return '<button class="li" data-act="punto" data-id="' + p.id + '"' + (S.started && !S.ausente ? '' : ' disabled') + '><div><b>' + esc(p.name) + '</b><span class="note">' + esc(p.addr) + ' · ' + p.hora + '</span></div>' + chip + '</button>';
-    }).join('') + '<div class="pad"><button class="out" data-act="reset">Reiniciar datos de la demo</button></div>';
+    }).join('') + (CLOUD ? '' : '<div class="pad"><button class="out" data-act="reset">Reiniciar datos de la demo</button></div>');
   } else {
     var nombres = { reporte: 'Reporte', chat: 'Chat con la oficina', mas: 'Más' };
     body = '<div class="empty"><b>' + nombres[ui.tab] + '</b><p>Esta pantalla se construye en un paso posterior.</p></div>';
@@ -363,7 +375,7 @@ function vendedorView(u) {
   el('<header class="h"><div class="row"><b>Ruta Lima Norte</b>' + (S.ausente ? '<span class="st w">Ausente</span>' : (S.started ? '<span class="st ok">En jornada ' + hhmm(S.startedAt) + '</span>' : '<span class="st">Sin iniciar</span>')) + '</div>' +
     '<div class="row"><span class="note">' + u.name + ' · ' + esc(miCli()) + ' · ' + new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' }) + '</span><span class="num">' + done + ' / ' + total + '</span></div>' +
     '<div class="row"><span></span><button class="out" data-act="salir">Cerrar sesión</button></div></header>' +
-    '<div class="prog"><i style="width:' + Math.round(done / total * 100) + '%"></i></div><main class="m">' + body + '</main>' + nav(ui.tab));
+    pendHtml() + '<div class="prog"><i style="width:' + (total ? Math.round(done / total * 100) : 0) + '%"></i></div><main class="m">' + body + '</main>' + nav(ui.tab));
 }
 
 /* ---------- Panel del gerente ---------- */
@@ -402,7 +414,7 @@ function fotoTile(f) { return f === '@ej' ? '<div class="ej">Foto de ejemplo</di
 function estadoV(nm) {
   var a = ausentes();
   if (a[nm]) return '<span class="st w">Ausente: ' + esc(a[nm]) + '</span>';
-  if (nm === 'Ana P.' && !S.started) return '<span class="st">Sin iniciar</span>';
+  if (CLOUD ? !visitasTodas().some(function (v) { return v.vend === nm && dkey(v.ts) === hoy(); }) : (nm === 'Ana P.' && !S.started)) return '<span class="st">Sin iniciar</span>';
   return '<span class="st ok">En jornada</span>';
 }
 function tablaVend(vsAll) {
@@ -520,8 +532,8 @@ function gerenteView(u) {
   if (!ui.cliente) return clienteView(u);
   var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas'], ['fotos', 'Fotos'], ['form', 'Formularios']];
   var body = ui.gtab === 'visitas' ? panelVisitas() : (ui.gtab === 'fotos' ? panelFotos() : (ui.gtab === 'form' ? panelForm() : panelResumen()));
-  el('<header class="h"><div class="row"><b>Panel del gerente</b><span class="acts">' + (DL.mode ? '<button class="btn g" data-act="exportar" style="width:auto;height:38px;padding:0 14px">Exportar a Excel</button>' : '') + '<button class="out" data-act="salir">Cerrar sesión</button></span></div>' +
-    '<span class="note">' + u.name + ' · ' + new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · datos de ejemplo + lo que registre Ana P. El Excel respeta los filtros activos.</span><div class="row"><span class="note">Cuenta: <b>' + esc(ui.cliente === '*' ? 'Todas las cuentas' : ui.cliente) + '</b></span><button class="out" data-act="cambiarcli">Cambiar de cuenta</button></div></header>' +
+  el('<header class="h"><div class="row"><b>Panel del gerente</b><span class="acts">' + (CLOUD ? '<button class="out" data-act="refrescar">Actualizar</button>' : '') + (DL.mode ? '<button class="btn g" data-act="exportar" style="width:auto;height:38px;padding:0 14px">Exportar a Excel</button>' : '') + '<button class="out" data-act="salir">Cerrar sesión</button></span></div>' +
+    '<span class="note">' + u.name + ' · ' + new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · ' + (CLOUD ? 'datos en la nube, se actualizan solos cada minuto' : 'datos de ejemplo + lo que registre Ana P.') + '. El Excel respeta los filtros activos.</span><div class="row"><span class="note">Cuenta: <b>' + esc(ui.cliente === '*' ? 'Todas las cuentas' : ui.cliente) + '</b></span><button class="out" data-act="cambiarcli">Cambiar de cuenta</button></div></header>' +
     '<nav class="gtabs" aria-label="Secciones del panel">' + tabs.map(function (t) { return '<button data-gtab="' + t[0] + '"' + (ui.gtab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav>' +
     '<main class="m"><div class="pad">' + body + '</div></main>', true);
 }
@@ -543,7 +555,7 @@ document.addEventListener('click', function (e) {
   var a = b.dataset.act, d = ui.draft;
   if (a === 'start') { S.started = true; S.startedAt = Date.now(); save(); toast('Jornada iniciada'); }
   else if (a === 'punto') {
-    var id = +b.dataset.id;
+    var id = pid(b.dataset.id);
     if (cerrada(id)) { toast('Este punto ya fue atendido'); return; }
     ui.gpsBusy = false; ui.gpsErr = ''; ui.pdv = id; ui.motivos = false; ui.pm = null; ui.marca = null; ui.draft = { checked: false, dist: 0, ts: 0, marcas: {}, venta: null, nv: [], otro: '', fotos: [], extra: {} };
   }
@@ -577,7 +589,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'nov') { var ix = d.nv.indexOf(b.dataset.v); if (ix >= 0) d.nv.splice(ix, 1); else d.nv.push(b.dataset.v); }
   else if (a === 'justificar') { ui.motivos = true; ui.pm = null; }
   else if (a === 'ausop') { ui.ausOpen = true; ui.pm = null; }
-  else if (a === 'noaus') { S.ausente = null; S.visitas = S.visitas.filter(function (v) { return !v.aus; }); save(); toast('Ausencia quitada'); }
+  else if (a === 'noaus') { S.ausente = null; S.visitas = S.visitas.filter(function (v) { return !v.aus; }); if (CLOUD) Nube.quitarAus(); save(); toast('Ausencia quitada'); }
   else if (a === 'pcancel') { ui.pm = null; ui.motivos = false; ui.ausOpen = false; }
   else if (a === 'pmot') { var keep = ui.pm && ui.pm.tipo === b.dataset.t && ui.pm.m === b.dataset.v; ui.pm = { tipo: b.dataset.t, m: b.dataset.v, o: keep ? ui.pm.o : '' }; }
   else if (a === 'pconf') {
@@ -586,12 +598,14 @@ document.addEventListener('click', function (e) {
     var mt = pm.m === 'Otro motivo' ? 'Otro: ' + pm.o.trim() : pm.m;
     if (b.dataset.t === 'just') {
       var ahora = Date.now(); S.just[ui.pdv] = mt;
-      S.visitas.push({ id: 'n' + ahora, pdv: ui.pdv, vend: 'Ana P.', ts: ahora, dur: 0, estado: 'no', motivo: mt, venta: '', nv: [], otro: '', marcas: {}, fotos: [], extra: {} });
+      var vj = { id: CLOUD ? uuid() : 'n' + ahora, pdv: ui.pdv, vend: yo(), ts: ahora, dur: 0, estado: 'no', motivo: mt, venta: '', nv: [], otro: '', marcas: {}, fotos: [], extra: {} };
+      S.visitas.push(vj); if (CLOUD) Nube.encolar(vj);
       toast('No visitado: ' + mt); ui.pdv = null; ui.draft = null; ui.motivos = false;
     } else {
       var ah = Date.now(); S.ausente = mt; ui.ausOpen = false;
       S.visitas = S.visitas.filter(function (v) { return !v.aus; });
-      PUNTOS.forEach(function (pp) { if (!cerrada(pp.id)) S.visitas.push(Object.assign({ id: 'a' + pp.id + '_' + ah, pdv: pp.id, vend: 'Ana P.', ts: ah, aus: true }, noVis('Ausencia del vendedor: ' + mt))); });
+      if (CLOUD) Nube.encolarAus(mt);
+      PUNTOS.forEach(function (pp) { if (!cerrada(pp.id)) { var va = Object.assign({ id: CLOUD ? uuid() : 'a' + pp.id + '_' + ah, pdv: pp.id, vend: yo(), ts: ah, aus: true }, noVis('Ausencia del vendedor: ' + mt)); S.visitas.push(va); if (CLOUD) Nube.encolar(va); } });
       toast('Ausencia registrada. Tus puntos quedan como No visitado.');
     }
     ui.pm = null; save();
@@ -601,11 +615,11 @@ document.addEventListener('click', function (e) {
   else if (a === 'salida') {
     var now = Date.now(), marcasV = {};
     Object.keys(d.marcas).forEach(function (k) { if (marcaOk(d, k)) { marcasV[k] = copia(d.marcas[k]); S.ult[ui.pdv] = S.ult[ui.pdv] || {}; S.ult[ui.pdv][k] = { expo: d.marcas[k].expo, quiebre: d.marcas[k].quiebre, precio: d.marcas[k].precio || (S.ult[ui.pdv][k] || ultimo(ui.pdv, k)).precio, ts: now }; } });
-    S.visitas.push({ id: 'v' + now, pdv: ui.pdv, vend: 'Ana P.', ts: now, dur: Math.max(1, Math.round((now - d.ts) / 60000)), venta: d.venta, nv: d.nv.slice(), otro: d.otro || '', marcas: marcasV, fotos: d.fotos.slice(), extra: copia(d.extra || {}), gps: d.gps || null, dist: d.dist, fuera: !!d.fuera, simulado: !!d.simulado });
+    var vs0 = { id: CLOUD ? uuid() : 'v' + now, pdv: ui.pdv, vend: yo(), ts: now, dur: Math.max(1, Math.round((now - d.ts) / 60000)), venta: d.venta, nv: d.nv.slice(), otro: d.otro || '', marcas: marcasV, fotos: d.fotos.slice(), extra: copia(d.extra || {}), gps: d.gps || null, dist: d.dist, fuera: !!d.fuera, simulado: !!d.simulado }; S.visitas.push(vs0); if (CLOUD) Nube.encolar(vs0);
     S.hechas.push(ui.pdv); save(); toast('Visita registrada'); ui.pdv = null; ui.draft = null;
   }
   else if (a === 'reset') { var cfg0 = S.cfg, geo0 = S.geo; S = seed(); S.cfg = cfg0; S.geo = geo0; S.user = 'ana@demo.pe'; save(); toast('Datos reiniciados'); }
-  else if (a === 'salir') { S.user = null; ui.cliente = null; ui.tab = 'ruta'; ui.pdv = null; ui.gtab = 'resumen'; ui.sel = null; save(); }
+  else if (a === 'salir') { if (CLOUD) Nube.salir(); S.user = null; ui.cliente = null; ui.tab = 'ruta'; ui.pdv = null; ui.gtab = 'resumen'; ui.sel = null; save(); }
   else if (a === 'sel') ui.sel = b.dataset.id;
   else if (a === 'cerrarsel') ui.sel = null;
   else if (a === 'limpiar') ui.f = fvacio();
@@ -623,10 +637,13 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'exp') { var kx = b.dataset.t + b.dataset.i; ui.exp = ui.exp === kx ? null : kx; ui.q = ''; }
   else if (a === 'expt') {
-    var it = listaDe(b.dataset.t)[+b.dataset.i], pid = +b.dataset.p;
-    it.excepto = it.excepto || []; var jx = it.excepto.indexOf(pid);
-    if (jx >= 0) it.excepto.splice(jx, 1); else it.excepto.push(pid); ui.q = ''; save();
+    var it = listaDe(b.dataset.t)[+b.dataset.i], px = pid(b.dataset.p);
+    it.excepto = it.excepto || []; var jx = it.excepto.indexOf(px);
+    if (jx >= 0) it.excepto.splice(jx, 1); else it.excepto.push(px); ui.q = ''; save();
   }
+  else if (a === 'refrescar') { Nube.refrescar(); Nube.sincronizar(); toast('Actualizando…'); return; }
+  else if (a === 'sincr') { Nube.sincronizar(); toast('Enviando…'); return; }
+  if (CLOUD) Nube.cfgSync();
   render();
 });
 
@@ -682,7 +699,7 @@ function exportar() {
   var vs = visitasFiltradas(), att = vs.filter(atendida), aus = ausentes();
   var hojas = [];
   hojas.push(['Vendedores', tablaVend(vs).map(function (r) {
-    var a = aus[r.n]; return { 'Vendedor': r.n, 'Estado': a ? 'Ausente: ' + a : (r.n === 'Ana P.' && !S.started ? 'Sin iniciar' : 'En jornada'), 'Visitas hechas': r.att, 'No visitados': r.no, '% con venta': pct(r.cv, r.att) === null ? '' : pct(r.cv, r.att), 'Minutos promedio en tienda': r.dur === null ? '' : r.dur, 'Última visita': r.last };
+    var a = aus[r.n]; return { 'Vendedor': r.n, 'Estado': a ? 'Ausente: ' + a : ((CLOUD ? !visitasTodas().some(function (v) { return v.vend === r.n && dkey(v.ts) === hoy(); }) : (r.n === 'Ana P.' && !S.started)) ? 'Sin iniciar' : 'En jornada'), 'Visitas hechas': r.att, 'No visitados': r.no, '% con venta': pct(r.cv, r.att) === null ? '' : pct(r.cv, r.att), 'Minutos promedio en tienda': r.dur === null ? '' : r.dur, 'Última visita': r.last };
   })]);
   hojas.push(['Visitas', vs.map(function (v) {
     var p = pdvById(v.pdv), ok = atendida(v);
@@ -719,4 +736,4 @@ function exportar() {
 if (typeof claude !== 'undefined' && claude && claude.use) {
   claude.use('downloads').then(function (api) { if (api) { DL.mode = 'art'; DL.api = api; render(); } }, function () {});
 } else { DL.mode = 'anchor'; }
-render();
+if (CLOUD) { el('<div class="login"><p class="note">Conectando…</p></div>'); Nube.arrancar(); } else render();
