@@ -127,3 +127,6 @@ nav.tabs{padding-bottom:env(safe-area-inset-bottom)}
 .tile span{font-size:13px;color:var(--mut)}
 .tile.ok{border-color:#166534;background:#F0FDF4}
 .tile.ok span{color:#166534;font-weight:600}
+
+/* App instalada en iPhone: el sistema difumina unos píxeles bajo la barra de estado; se deja aire para que no tape el primer texto */
+@media (display-mode: standalone){header.h{padding-top:46px}.login{padding-top:64px}}
