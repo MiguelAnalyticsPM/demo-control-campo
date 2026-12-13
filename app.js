@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b9';
+var VERSION = '13-dic b10';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -364,6 +364,7 @@ function pendHtml() {
 }
 function vendedorView(u) {
   if (ui.pdv) return fichaView();
+  var cp = ui.conf != null ? pdvById(ui.conf) : null;
   var done = S.hechas.length + Object.keys(S.just).length, total = PUNTOS.length;
   var body;
   if (ui.tab === 'ruta') {
@@ -382,7 +383,7 @@ function vendedorView(u) {
   el('<header class="h"><div class="row"><b>Ruta Lima Norte</b>' + (S.ausente ? '<span class="st w">Ausente</span>' : (S.started ? '<span class="st ok">En jornada ' + hhmm(S.startedAt) + '</span>' : '<span class="st">Sin iniciar</span>')) + '</div>' +
     '<div class="row"><span class="note">' + u.name + ' · ' + esc(miCli()) + ' · ' + new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' }) + '</span><span class="num">' + done + ' / ' + total + '</span></div>' +
     '<div class="row"><span></span><button class="out" data-act="salir">Cerrar sesión</button></div></header>' +
-    pendHtml() + '<div class="prog"><i style="width:' + (total ? Math.round(done / total * 100) : 0) + '%"></i></div><main class="m">' + body + '</main>' + nav(ui.tab));
+    pendHtml() + '<div class="prog"><i style="width:' + (total ? Math.round(done / total * 100) : 0) + '%"></i></div><main class="m">' + body + '</main>' + nav(ui.tab) + (cp ? '<div class="lb" role="dialog" aria-modal="true"><div class="box" style="max-width:340px;width:100%"><h3 style="font-size:17px">¿Iniciar actividades en este punto?</h3><p style="margin:6px 0 14px"><b>' + esc(cp.name) + '</b><br><span class="note">' + esc(cp.addr) + '</span></p><button class="btn" data-act="confsi">Sí, iniciar</button><button class="out" style="margin-top:8px;width:100%" data-act="confno">No, volver</button></div></div>' : ''));
 }
 
 /* ---------- Panel del gerente ---------- */
@@ -576,8 +577,13 @@ document.addEventListener('click', function (e) {
   var a = b.dataset.act, d = ui.draft;
   if (a === 'start') { S.started = true; S.startedAt = Date.now(); save(); toast('Jornada iniciada'); }
   else if (a === 'punto') {
-    var id = pid(b.dataset.id);
-    if (cerrada(id)) { toast('Este punto ya fue atendido'); return; }
+    var id0 = pid(b.dataset.id);
+    if (cerrada(id0)) { toast('Este punto ya fue atendido'); return; }
+    ui.conf = id0;
+  }
+  else if (a === 'confno') ui.conf = null;
+  else if (a === 'confsi') {
+    var id = ui.conf; ui.conf = null; if (id === null || id === undefined) return;
     ui.gpsBusy = false; ui.gpsErr = ''; ui.pdv = id; ui.motivos = false; ui.pm = null; ui.marca = null; ui.draft = { bigs: [], checked: false, dist: 0, ts: 0, marcas: {}, venta: null, nv: [], otro: '', fotos: [], bigs: [], extra: {} };
   }
   else if (a === 'back') { ui.pdv = null; ui.draft = null; }

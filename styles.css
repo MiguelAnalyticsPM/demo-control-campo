@@ -116,3 +116,7 @@ tr.clic{cursor:pointer}tr.clic:hover{background:var(--accl)}
 /* iPhone hace zoom al enfocar campos con letra menor a 16 px: se evita */
 input,select,textarea{font-size:16px !important}
 html{-webkit-text-size-adjust:100%;touch-action:manipulation}
+
+header.h{padding-top:calc(12px + env(safe-area-inset-top))}
+nav.tabs{padding-bottom:env(safe-area-inset-bottom)}
+.login{padding-top:calc(24px + env(safe-area-inset-top))}
