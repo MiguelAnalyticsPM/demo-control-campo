@@ -127,11 +127,20 @@ var Nube = (function () {
   function thumb(f) { return f.etiqueta === 'foto2' ? f.ruta.replace(/\.jpg$/, '_720.jpg') : f.ruta; }
   function sinFoto(o, rutas) {
     var r = {}; Object.keys(o || {}).forEach(function (k) {
-      var x = o[k]; if (typeof x === 'string' && x.indexOf('foto:') === 0) { rutas.push(x.slice(5)); r[k] = x; } else r[k] = x;
+      var x = o[k];
+      if (typeof x === 'string' && x.indexOf('foto2:') === 0) rutas.push(x.slice(6).replace(/\.jpg$/, '_720.jpg'));
+      else if (typeof x === 'string' && x.indexOf('foto:') === 0) rutas.push(x.slice(5));
+      r[k] = x;
     }); return r;
   }
   function conUrl(o) {
-    var r = {}; Object.keys(o || {}).forEach(function (k) { var x = o[k]; r[k] = (typeof x === 'string' && x.indexOf('foto:') === 0) ? (URLS[x.slice(5)] || '') : x; }); return r;
+    var r = {}, full = {};
+    Object.keys(o || {}).forEach(function (k) {
+      var x = o[k];
+      if (typeof x === 'string' && x.indexOf('foto2:') === 0) { full[k] = x.slice(6); r[k] = URLS[x.slice(6).replace(/\.jpg$/, '_720.jpg')] || ''; }
+      else r[k] = (typeof x === 'string' && x.indexOf('foto:') === 0) ? (URLS[x.slice(5)] || '') : x;
+    });
+    Object.defineProperty(r, '__full', { value: full, enumerable: false }); return r;
   }
   api.firmar = firmar; api.url = function (r) { return URLS[r]; };
   api.leer = async function (dias, soloMias) {
@@ -156,11 +165,11 @@ var Nube = (function () {
         var n = mid[m.marca_id]; if (!n) return;
         v.marcas[n] = { expo: m.exhibicion_correcta ? 'Sí' : 'No', quiebre: m.quiebre ? 'Sí' : 'No' };
         if (m.precio != null) v.marcas[n].precio = Number(m.precio).toFixed(2);
-        var ex = conUrl(m.datos_adicionales); if (Object.keys(ex).length) v.marcas[n].extra = ex;
+        var ex = conUrl(m.datos_adicionales); if (Object.keys(ex).length) { v.marcas[n].extra = ex; v.marcas[n].xfull = ex.__full; }
       });
       v.fotos = []; v.fotosFull = [];
       (fv[r.id] || []).forEach(function (f) { var u = URLS[thumb(f)]; if (u) { v.fotos.push(u); v.fotosFull.push(f.ruta); } });
-      v.extra = conUrl(r.datos_adicionales);
+      v.extra = conUrl(r.datos_adicionales); v.xfull = v.extra.__full;
       if (r.lat != null) v.gps = { lat: r.lat, lng: r.lng, acc: r.precision_m || 0 };
       v.dist = r.distancia_m || 0; v.fuera = !!r.fuera_de_rango; v.simulado = !!r.simulado;
       return v;
@@ -215,8 +224,17 @@ var Nube = (function () {
   async function enviar(v) {
     var base = org + '/' + v.id + '/', n = 0, fotos = [], subidas = [];
     var up = async function (dataUrl) { var ruta = base + (n++) + '.jpg'; await subir(ruta, dataUrl); return ruta; };
-    var fx = async function (o) { var r = {}; for (var k of Object.keys(o || {})) { r[k] = esData(o[k]) ? 'foto:' + await up(o[k]) : o[k]; } return r; };
-    var bigIds = [];
+    var nx = 0, bigIds = [];
+    var fx = async function (o, pre) {
+      var r = {};
+      for (var k of Object.keys(o || {})) {
+        if (!esData(o[k])) { r[k] = o[k]; continue; }
+        var xb = v.xbig && v.xbig[pre + k], big = xb ? await Big.get(xb) : null;
+        if (big) { var rg = base + 'x' + (nx++) + '.jpg'; await subir(rg, big); await subir(rg.replace(/\.jpg$/, '_720.jpg'), o[k]); r[k] = 'foto2:' + rg; bigIds.push(xb); }
+        else r[k] = 'foto:' + await up(o[k]);
+      }
+      return r;
+    };
     for (var i = 0; i < (v.fotos || []).length; i++) {
       var bid = v.bigs && v.bigs[i], big = bid ? await Big.get(bid) : null;
       if (big && esData(v.fotos[i])) {
@@ -232,10 +250,10 @@ var Nube = (function () {
       fila.motivos_no_venta = v.nv || []; fila.otro_motivo = v.otro || null;
       if (v.gps) { fila.lat = v.gps.lat; fila.lng = v.gps.lng; fila.precision_m = v.gps.acc; }
       fila.distancia_m = v.dist || 0; fila.fuera_de_rango = !!v.fuera; fila.simulado = !!v.simulado;
-      fila.datos_adicionales = await fx(v.extra);
+      fila.datos_adicionales = await fx(v.extra, '');
       for (var k of Object.keys(v.marcas || {})) {
         var m = v.marcas[k], mc = S.cfg.marcas.filter(function (x) { return x.n === k; })[0]; if (!mc) continue;
-        marcasFilas.push({ visita_id: v.id, org_id: org, marca_id: mc._id, exhibicion_correcta: m.expo === 'Sí', quiebre: m.quiebre === 'Sí', precio: m.precio ? Number(m.precio) : null, datos_adicionales: await fx(m.extra), inicio: iso(v.ts) });
+        marcasFilas.push({ visita_id: v.id, org_id: org, marca_id: mc._id, exhibicion_correcta: m.expo === 'Sí', quiebre: m.quiebre === 'Sí', precio: m.precio ? Number(m.precio) : null, datos_adicionales: await fx(m.extra, k + '|'), inicio: iso(v.ts) });
       }
     }
     var r = await sb.from('visitas').upsert(fila, { onConflict: 'id' }); if (r.error) throw r.error;
