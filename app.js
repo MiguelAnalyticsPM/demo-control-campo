@@ -52,15 +52,15 @@ function zonaTxt(z) { return z === 'Callao' ? 'Callao' : 'Lima ' + z; }
 PUNTOS.forEach(function (p) { p.v = 'Ana P.'; });
 PUNTOS.concat(OTROS).forEach(function (p) { p.distrito = p.zona; p.zona = ZMAP[p.distrito]; });
 /* Equipos y personal (ejemplo). Luis R. figura ausente por enfermedad. */
-var VENDS = [{ n: 'Ana P.', cli: 'Cliente Alfa' }, { n: 'Carlos M.', cli: 'Cliente Alfa' }, { n: 'Luis R.', cli: 'Cliente Alfa' }, { n: 'Diana T.', cli: 'Cliente Beta' }, { n: 'Jorge Q.', cli: 'Cliente Beta' }];
+var VENDS = [{ n: 'Ana P.', cli: 'Cuenta Alfa' }, { n: 'Carlos M.', cli: 'Cuenta Alfa' }, { n: 'Luis R.', cli: 'Cuenta Alfa' }, { n: 'Diana T.', cli: 'Cuenta Beta' }, { n: 'Jorge Q.', cli: 'Cuenta Beta' }];
 function cliV(n) { var v = VENDS.filter(function (x) { return x.n === n; })[0]; return v ? v.cli : ''; }
 function miCli() { return cliV('Ana P.'); }
 var AUS0 = { 'Luis R.': 'Enfermedad' };
 var AUS = ['Enfermedad', 'Permiso', 'Emergencia familiar', 'Problema de transporte', 'Otro motivo'];
 var TODOS = PUNTOS.concat(OTROS);
 var CFG0 = {
-  clientes: ['Cliente Alfa', 'Cliente Beta'],
-  marcas: [{ n: 'Marca A', cliente: 'Cliente Alfa', excepto: [] }, { n: 'Marca B', cliente: 'Cliente Alfa', excepto: [] }, { n: 'Marca C', cliente: 'Cliente Beta', excepto: [] }, { n: 'Marca D', cliente: 'Cliente Beta', excepto: [] }],
+  clientes: ['Cuenta Alfa', 'Cuenta Beta'],
+  marcas: [{ n: 'Marca A', cliente: 'Cuenta Alfa', excepto: [] }, { n: 'Marca B', cliente: 'Cuenta Alfa', excepto: [] }, { n: 'Marca C', cliente: 'Cuenta Beta', excepto: [] }, { n: 'Marca D', cliente: 'Cuenta Beta', excepto: [] }],
   objetivos: [],
   extras: []
 };
@@ -77,7 +77,7 @@ var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { ret
 function copia(o) { return JSON.parse(JSON.stringify(o)); }
 function seed() { return { user: null, started: false, startedAt: null, hechas: [], just: {}, ausente: null, geo: {}, cfg: copia(CFG0), visitas: [], ult: {} }; }
 function load() {
-  try { var r = localStorage.getItem(KEY); if (r) { var o = JSON.parse(r); o.cfg = o.cfg || copia(CFG0); o.cfg.extras = o.cfg.extras || []; o.cfg.clientes = o.cfg.clientes || ['Cliente Alfa', 'Cliente Beta']; o.cfg.marcas.forEach(function (m) { if (!m.cliente) m.cliente = m.n === 'Marca C' ? 'Cliente Beta' : 'Cliente Alfa'; }); o.cfg.extras.forEach(function (x) { if (!x.cliente) x.cliente = o.cfg.clientes[0]; }); if (o.cfg.objetivos.some(function (m) { return !m.cliente; })) { var oo = o.cfg.objetivos; o.cfg.objetivos = []; o.cfg.clientes.forEach(function (c) { oo.forEach(function (m) { o.cfg.objetivos.push({ n: m.n, cliente: c, excepto: (m.excepto || []).slice() }); }); }); } o.geo = o.geo || {}; if (!o.cfg.d) { o.cfg.d = 1; if (!o.cfg.marcas.some(function (m) { return m.n === 'Marca D'; })) o.cfg.marcas.push({ n: 'Marca D', cliente: 'Cliente Beta', excepto: [] }); } o.visitas = o.visitas || []; o.ult = o.ult || {}; return o; } } catch (e) {}
+  try { var r = localStorage.getItem(KEY); if (r) { r = r.replace(/Cliente (Alfa|Beta)/g, 'Cuenta $1'); var o = JSON.parse(r); o.cfg = o.cfg || copia(CFG0); o.cfg.extras = o.cfg.extras || []; o.cfg.clientes = o.cfg.clientes || ['Cuenta Alfa', 'Cuenta Beta']; o.cfg.marcas.forEach(function (m) { if (!m.cliente) m.cliente = m.n === 'Marca C' ? 'Cuenta Beta' : 'Cuenta Alfa'; }); o.cfg.extras.forEach(function (x) { if (!x.cliente) x.cliente = o.cfg.clientes[0]; }); if (o.cfg.objetivos.some(function (m) { return !m.cliente; })) { var oo = o.cfg.objetivos; o.cfg.objetivos = []; o.cfg.clientes.forEach(function (c) { oo.forEach(function (m) { o.cfg.objetivos.push({ n: m.n, cliente: c, excepto: (m.excepto || []).slice() }); }); }); } o.geo = o.geo || {}; if (!o.cfg.d) { o.cfg.d = 1; if (!o.cfg.marcas.some(function (m) { return m.n === 'Marca D'; })) o.cfg.marcas.push({ n: 'Marca D', cliente: 'Cuenta Beta', excepto: [] }); } o.visitas = o.visitas || []; o.ult = o.ult || {}; return o; } } catch (e) {}
   return seed();
 }
 var S = load();
@@ -128,7 +128,7 @@ var SEEDV = (function () {
     if (k === 0 && p.v === 'Luis R.') { out.push(Object.assign(base, noVis('Ausencia del vendedor: Enfermedad'))); return; }
     if (k > 0 && rnd() < 0.15) return;
     if (k > 0 && rnd() < 0.08) { out.push(Object.assign(base, noVis(MOTIVOS[Math.floor(rnd() * 4)]))); return; }
-    var mm = {}; (cliV(p.v) === 'Cliente Beta' ? ['Marca C', 'Marca D'] : ['Marca A', 'Marca B']).forEach(function (n) {
+    var mm = {}; (cliV(p.v) === 'Cuenta Beta' ? ['Marca C', 'Marca D'] : ['Marca A', 'Marca B']).forEach(function (n) {
       if (rnd() < 0.78) { mm[n] = { expo: rnd() < 0.68 ? 'Sí' : 'No', quiebre: rnd() < 0.3 ? 'Sí' : 'No' }; if (rnd() < 0.7) mm[n].precio = (3 + rnd() * 6.9).toFixed(2); }
     });
     var venta = rnd() < 0.55 ? 'Sí' : 'No';
@@ -489,11 +489,11 @@ function cfgLista(t, lista) {
 }
 
 function panelForm() {
-  return '<div class="two"><div class="box"><span class="lbl">Marcas de ' + esc(cliSel() || 'todos los clientes') + ' (en todos los puntos, salvo excepciones)</span>' + cfgLista('m', S.cfg.marcas) +
-    '<div class="q-row"><input id="nm" class="txt" style="width:62%" placeholder="Nueva marca de ' + esc(cliSel() || 'cliente') + '"><button class="btn g" style="width:auto;padding:0 14px" data-act="addmarca">Agregar</button></div></div>' +
-    '<div class="box"><span class="lbl">Objetivos de la visita de ' + esc(cliSel() || 'todos los clientes') + ' (en todos los puntos, salvo excepciones)</span>' + cfgLista('o', S.cfg.objetivos) +
+  return '<div class="two"><div class="box"><span class="lbl">Marcas de ' + esc(cliSel() || 'todas las cuentas') + ' (en todos los puntos, salvo excepciones)</span>' + cfgLista('m', S.cfg.marcas) +
+    '<div class="q-row"><input id="nm" class="txt" style="width:62%" placeholder="Nueva marca de ' + esc(cliSel() || 'cuenta') + '"><button class="btn g" style="width:auto;padding:0 14px" data-act="addmarca">Agregar</button></div></div>' +
+    '<div class="box"><span class="lbl">Objetivos de la visita de ' + esc(cliSel() || 'todas las cuentas') + ' (en todos los puntos, salvo excepciones)</span>' + cfgLista('o', S.cfg.objetivos) +
     '<div class="q-row"><input id="no" class="txt" style="width:60%" placeholder="Nuevo objetivo"><button class="btn g" style="width:auto;padding:0 14px" data-act="addobj">Agregar</button></div></div></div>' +
-    '<div class="box"><span class="lbl">Datos adicionales de ' + esc(cliSel() || 'todos los clientes') + ' (los completa el mercaderista)</span>' + cfgLista('x', S.cfg.extras) +
+    '<div class="box"><span class="lbl">Datos adicionales de ' + esc(cliSel() || 'todas las cuentas') + ' (los completa el mercaderista)</span>' + cfgLista('x', S.cfg.extras) +
     (S.cfg.extras.length ? '' : '<span class="note" style="display:block;margin-bottom:8px">Aún no hay datos adicionales. Agrega lo que necesites, por ejemplo "Hay material POP" (Sí/No) o "Frentes en góndola" (Número).</span>') +
     '<div class="nx"><input id="xn" class="txt" placeholder="¿Qué quieres relevar?" value="' + esc(ui.nx.n) + '">' +
     '<div class="filters" style="margin:8px 0"><label class="fsel"><span>Tipo de dato</span><select data-nx="tipo">' + TIPOS.map(function (x) { return '<option' + (ui.nx.tipo === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>' +
@@ -512,16 +512,16 @@ function clienteView(u) {
     return '<button class="li" data-act="elegircli" data-c="' + esc(c) + '"><div><b>' + esc(c) + '</b><span class="note">' + (ms.length ? ms.map(esc).join(', ') : 'Sin marcas todavía') + '</span><span class="note">Vendedores: ' + esc(vn || 'sin asignar') + ' · ' + n + ' visitas hoy</span></div><span class="st">Entrar</span></button>';
   }).join('');
   el('<header class="h"><div class="row"><b>Panel del gerente</b><button class="out" data-act="salir">Cerrar sesión</button></div><span class="note">' + esc(u.name) + '</span></header>' +
-    '<main class="m"><div class="pad"><div><h1 style="font-size:22px">¿Con qué cliente quieres trabajar?</h1><p class="note" style="margin:4px 0 0">Cada cliente es una cuenta con su portafolio de marcas y su propio equipo de vendedores. Puedes cambiar de cuenta cuando quieras.</p></div>' +
-    '<div class="box" style="padding:0">' + cards + '<button class="li" data-act="elegircli" data-c="*"><div><b>Todos los clientes</b><span class="note">Ver todas las marcas juntas</span></div><span class="st">Entrar</span></button></div>' +
-    '<div class="box"><span class="lbl">Agregar cliente</span><div class="q-row first"><input id="ncl" class="txt" style="width:62%" placeholder="Nombre del cliente"><button class="btn g" style="width:auto;padding:0 14px" data-act="addcli">Agregar</button></div></div></div></main>');
+    '<main class="m"><div class="pad"><div><h1 style="font-size:22px">¿Con qué cuenta quieres trabajar?</h1><p class="note" style="margin:4px 0 0">Cada cuenta tiene su portafolio de marcas y su propio equipo de vendedores. Puedes cambiar de cuenta cuando quieras.</p></div>' +
+    '<div class="box" style="padding:0">' + cards + '<button class="li" data-act="elegircli" data-c="*"><div><b>Todas las cuentas</b><span class="note">Ver todas las marcas juntas</span></div><span class="st">Entrar</span></button></div>' +
+    '<div class="box"><span class="lbl">Agregar cuenta</span><div class="q-row first"><input id="ncl" class="txt" style="width:62%" placeholder="Nombre de la cuenta"><button class="btn g" style="width:auto;padding:0 14px" data-act="addcli">Agregar</button></div></div></div></main>');
 }
 function gerenteView(u) {
   if (!ui.cliente) return clienteView(u);
   var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas'], ['fotos', 'Fotos'], ['form', 'Formularios']];
   var body = ui.gtab === 'visitas' ? panelVisitas() : (ui.gtab === 'fotos' ? panelFotos() : (ui.gtab === 'form' ? panelForm() : panelResumen()));
   el('<header class="h"><div class="row"><b>Panel del gerente</b><span class="acts">' + (DL.mode ? '<button class="btn g" data-act="exportar" style="width:auto;height:38px;padding:0 14px">Exportar a Excel</button>' : '') + '<button class="out" data-act="salir">Cerrar sesión</button></span></div>' +
-    '<span class="note">' + u.name + ' · ' + new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · datos de ejemplo + lo que registre Ana P. El Excel respeta los filtros activos.</span><div class="row"><span class="note">Cliente: <b>' + esc(ui.cliente === '*' ? 'Todos los clientes' : ui.cliente) + '</b></span><button class="out" data-act="cambiarcli">Cambiar de cliente</button></div></header>' +
+    '<span class="note">' + u.name + ' · ' + new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · datos de ejemplo + lo que registre Ana P. El Excel respeta los filtros activos.</span><div class="row"><span class="note">Cuenta: <b>' + esc(ui.cliente === '*' ? 'Todas las cuentas' : ui.cliente) + '</b></span><button class="out" data-act="cambiarcli">Cambiar de cuenta</button></div></header>' +
     '<nav class="gtabs" aria-label="Secciones del panel">' + tabs.map(function (t) { return '<button data-gtab="' + t[0] + '"' + (ui.gtab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav>' +
     '<main class="m"><div class="pad">' + body + '</div></main>', true);
 }
@@ -562,7 +562,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'elegircli') { ui.cliente = b.dataset.c; ui.f.marca = ''; ui.f.vend = ''; ui.gtab = 'resumen'; ui.sel = null; }
   else if (a === 'cambiarcli') { ui.cliente = null; ui.f.marca = ''; ui.f.vend = ''; ui.sel = null; }
   else if (a === 'rango') { var rv = b.dataset.v; ui.f.hasta = rv === 'todo' ? '' : hoy(); ui.f.desde = rv === 'hoy' ? hoy() : (rv === '7' ? dkey(Date.now() - 6 * 86400000) : ''); }
-  else if (a === 'addcli') { var ci = document.getElementById('ncl'), cv = ci.value.trim(); if (!cv) { toast('Escribe el nombre del cliente'); return; } if (S.cfg.clientes.indexOf(cv) >= 0) { toast('Ya existe'); return; } S.cfg.clientes.push(cv); OBJ0.forEach(function (n) { S.cfg.objetivos.push({ n: n, cliente: cv, excepto: [] }); }); ui.nmc = cv; save(); toast('Cliente agregado'); }
+  else if (a === 'addcli') { var ci = document.getElementById('ncl'), cv = ci.value.trim(); if (!cv) { toast('Escribe el nombre de la cuenta'); return; } if (S.cfg.clientes.indexOf(cv) >= 0) { toast('Ya existe'); return; } S.cfg.clientes.push(cv); OBJ0.forEach(function (n) { S.cfg.objetivos.push({ n: n, cliente: cv, excepto: [] }); }); ui.nmc = cv; save(); toast('Cuenta agregada'); }
   else if (a === 'addx') {
     var nx = ui.nx, nm2 = (nx.n || '').trim(), ops2 = (nx.ops || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
     if (!nm2) { toast('Escribe qué quieres relevar'); return; }
@@ -689,7 +689,7 @@ function exportar() {
     return { 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Hora': hhmm(v.ts), 'Punto de venta': p.name, 'Dirección': p.addr, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Vendedor': v.vend, 'Estado': ok ? 'Atendida' : 'No visitado', 'Motivo de no visita': ok ? '' : v.motivo, 'Venta': ok ? v.venta : '', 'Motivos de no venta': ok ? v.nv.concat(v.otro ? ['Otro: ' + v.otro] : []).join('; ') : '', 'Minutos en tienda': ok ? v.dur : '', 'Distancia al punto (m)': v.gps ? v.dist : '', 'Check-in': v.gps ? (v.fuera ? 'Fuera de rango' : 'En rango') : (v.simulado ? 'Simulado' : ''), 'Ubicación (lat, lng)': v.gps ? v.gps.lat.toFixed(6) + ', ' + v.gps.lng.toFixed(6) : '', 'Fotos': v.fotos.length, 'Datos adicionales': xsTxt(v).join('; ') };
   })]);
   var mr = [];
-  att.forEach(function (v) { var p = pdvById(v.pdv); kk(v).forEach(function (k) { var m = v.marcas[k]; mr.push({ 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Cliente': cliDe(k), 'Punto de venta': p.name, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Vendedor': v.vend, 'Marca': k, 'Exhibición correcta': m.expo, 'Quiebre de stock': m.quiebre, 'Precio (S/)': m.precio ? Number(m.precio) : '', 'Datos adicionales': Object.keys(m.extra || {}).map(function (n) { return kn(n) + ': ' + (esFoto(m.extra[n]) ? '(foto)' : m.extra[n]); }).join('; ') }); }); });
+  att.forEach(function (v) { var p = pdvById(v.pdv); kk(v).forEach(function (k) { var m = v.marcas[k]; mr.push({ 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Cuenta': cliDe(k), 'Punto de venta': p.name, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Vendedor': v.vend, 'Marca': k, 'Exhibición correcta': m.expo, 'Quiebre de stock': m.quiebre, 'Precio (S/)': m.precio ? Number(m.precio) : '', 'Datos adicionales': Object.keys(m.extra || {}).map(function (n) { return kn(n) + ': ' + (esFoto(m.extra[n]) ? '(foto)' : m.extra[n]); }).join('; ') }); }); });
   hojas.push(['Marcas', mr]);
   [false, true].forEach(function (porD) {
     var zs = porD ? uniq(TODOS.map(function (p) { return p.distrito; })).sort() : ZONAS;
