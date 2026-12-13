@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b14';
+var VERSION = '13-dic b15';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -100,13 +100,19 @@ function objetivosHtml(pid) {
   return S.cfg.objetivos.filter(function (m) { return m.cliente === miCli() && (m.excepto || []).indexOf(pid) < 0; }).map(function (m, i) { return (i + 1) + '. ' + esc(m.n); }).join('<br>');
 }
 function marcaOk(d, k) { var m = d.marcas[k]; return !!(m && m.expo && m.quiebre); }
+function xkey(x) { return x.cliente ? x.n + '@' + x.cliente : x.n; }
+function respondido(o, k) { return !!o && o[k] !== undefined && o[k] !== ''; }
 function faltanDe(d) {
-  var f = [];
+  var f = [], pid0 = ui.pdv;
   if (!d.checked) f.push('check-in');
   if (!d.venta) f.push('si hubo venta');
   else if (d.venta === 'No') {
     if (!d.nv.length) f.push('motivo de no venta');
     else if (d.nv.indexOf('Otro motivo') >= 0 && !(d.otro || '').trim()) f.push('escribir el otro motivo');
+  }
+  if (pid0 !== null && pid0 !== undefined) {
+    extrasPara(pid0, 'visita').forEach(function (x) { if (x.obligatorio && !respondido(d.extra, xkey(x))) f.push(x.n); });
+    Object.keys(d.marcas || {}).forEach(function (k) { if (marcaOk(d, k)) extrasPara(pid0, 'marca', k).forEach(function (x) { if (x.obligatorio && !respondido((d.marcas[k] || {}).extra, xkey(x))) f.push(x.n + ' (' + k + ')'); }); });
   }
   return f;
 }
@@ -302,7 +308,7 @@ function motivoBox(tipo, lista, titulo) {
 }
 function xrow(x, ex, c) {
   var key = x.cliente ? x.n + '@' + x.cliente : x.n, xk = Object.assign({}, x, { n: key });
-  var tag = '';
+  var tag = x.obligatorio ? ' <span class="err" style="font-size:12px">· obligatorio</span>' : ' <span class="gris">· opcional</span>';
   var h = '<div class="q-row"><span>' + esc(x.n) + tag + '</span>' + xctl(xk, (ex || {})[key], c) + '</div>';
   if (x.foto && x.tipo !== 'Foto') h += '<div class="q-row"><span class="gris">Foto de ' + esc(x.n) + ' (opcional)</span>' + xctl({ n: key + ' (foto)', tipo: 'Foto' }, (ex || {})[key + ' (foto)'], c) + '</div>';
   return h;
@@ -552,7 +558,7 @@ function cfgLista(t, lista) {
         (q ? '<span class="note">Sin resultados.</span>' : '<span class="note">Escribe para buscar. Solo se muestran los primeros 5 resultados.</span>')) +
       (tags ? '<div class="chipsb" style="margin-top:8px">' + tags + '</div>' : '') + '</div>' : '';
     return '<div class="item' + (i === 0 ? ' first' : '') + '"><div class="row"><span><b>' + esc(m.n) + '</b>' +
-      (function (sub) { sub = sub.replace(/ · $/, ''); return sub ? '<br><span class="note">' + sub + '</span>' : ''; })((m.cliente && !cliSel() ? esc(m.cliente) + ' · ' : '') + (t === 'x' ? (m.foto ? 'con foto opcional · ' : '') + esc(m.tipo) + (m.tipo === 'Elegir una opción' ? ' (' + esc((m.opciones || []).join(', ')) + ')' : '') + ' · ' + (m.alcance === 'marca' ? 'por marca' : 'una vez por visita') + ' · ' : '') + (ex.length ? 'Excepto en ' + ex.length + (ex.length === 1 ? ' punto' : ' puntos') : '')) + '</span>' +
+      (function (sub) { sub = sub.replace(/ · $/, ''); return sub ? '<br><span class="note">' + sub + '</span>' : ''; })((m.cliente && !cliSel() ? esc(m.cliente) + ' · ' : '') + (t === 'x' ? (m.obligatorio ? 'obligatorio · ' : 'opcional · ') + (m.foto ? 'con foto opcional · ' : '') + esc(m.tipo) + (m.tipo === 'Elegir una opción' ? ' (' + esc((m.opciones || []).join(', ')) + ')' : '') + ' · ' + (m.alcance === 'marca' ? 'por marca' : 'una vez por visita') + ' · ' : '') + (ex.length ? 'Excepto en ' + ex.length + (ex.length === 1 ? ' punto' : ' puntos') : '')) + '</span>' +
       '<span class="acts"><button class="out" data-act="exp" data-t="' + t + '" data-i="' + i + '" aria-expanded="' + abierto + '">Excepto en…</button>' +
       '<button class="out" data-act="delcfg" data-t="' + t + '" data-i="' + i + '">Quitar</button></span></div>' + det + '</div>';
   }).join('');
@@ -568,6 +574,7 @@ function panelForm() {
     (ui.nxOpen ? '' : '<button class="btn g" data-act="nxabrir">+ Nuevo dato adicional</button>') + (ui.nxOpen ? '<div class="nx"><input id="xn" class="txt" placeholder="¿Qué quieres relevar?" value="' + esc(ui.nx.n) + '">' +
     '<div class="filters" style="margin:8px 0"><label class="fsel"><span>Tipo de dato</span><select data-nx="tipo">' + TIPOS.map(function (x) { return '<option' + (ui.nx.tipo === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>' +
     '<label class="fsel"><span>Se pregunta</span><select data-nx="alcance"><option value="marca"' + (ui.nx.alcance === 'marca' ? ' selected' : '') + '>Por cada marca</option><option value="visita"' + (ui.nx.alcance === 'visita' ? ' selected' : '') + '>Una vez por visita</option></select></label></div>' +
+    '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-nx="obl"' + (ui.nx.obl ? ' checked' : '') + '> Obligatorio: el vendedor no puede registrar la salida sin completarlo</label>' +
     (ui.nx.tipo !== 'Foto' ? '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-nx="foto"' + (ui.nx.foto ? ' checked' : '') + '> Permitir adjuntar una foto (opcional)</label>' : '') +
     (ui.nx.tipo === 'Elegir una opción' ? '<input id="xo" class="txt" style="margin-bottom:8px" placeholder="Opciones separadas por coma, por ejemplo: Alta, Media, Baja" value="' + esc(ui.nx.ops) + '">' : '') +
     '<button class="btn g" data-act="addx">Agregar dato adicional</button></div>' : '') + '</div>' +
@@ -651,8 +658,8 @@ document.addEventListener('click', function (e) {
     if (!nm2) { toast('Escribe qué quieres relevar'); return; }
     if (S.cfg.extras.some(function (x) { return x.n === nm2 && x.cliente === (cliSel() || S.cfg.clientes[0]); })) { toast('Ya existe'); return; }
     if (nx.tipo === 'Elegir una opción' && ops2.length < 2) { toast('Escribe al menos 2 opciones, separadas por coma'); return; }
-    S.cfg.extras.push({ n: nm2, cliente: cliSel() || S.cfg.clientes[0], tipo: nx.tipo, alcance: nx.alcance, opciones: nx.tipo === 'Elegir una opción' ? ops2 : [], foto: !!nx.foto && nx.tipo !== 'Foto', excepto: [] });
-    ui.nxOpen = false; ui.nx = { n: '', tipo: nx.tipo, alcance: nx.alcance, ops: '', foto: nx.foto }; save(); toast('Dato adicional agregado');
+    S.cfg.extras.push({ n: nm2, cliente: cliSel() || S.cfg.clientes[0], tipo: nx.tipo, alcance: nx.alcance, opciones: nx.tipo === 'Elegir una opción' ? ops2 : [], foto: !!nx.foto && nx.tipo !== 'Foto', obligatorio: !!nx.obl, excepto: [] });
+    ui.nxOpen = false; ui.nx = { n: '', tipo: nx.tipo, alcance: nx.alcance, ops: '', foto: nx.foto, obl: nx.obl }; save(); toast('Dato adicional agregado');
   }
   else if (a === 'marca') ui.marca = b.dataset.v;
   else if (a === 'mans') { d.marcas[ui.marca] = d.marcas[ui.marca] || {}; d.marcas[ui.marca][b.dataset.k] = b.dataset.v; }
@@ -725,6 +732,7 @@ document.addEventListener('click', function (e) {
 
 document.addEventListener('change', function (e) {
   var inp = e.target;
+  if (inp.classList && inp.classList.contains('xin') && ui.draft) { render(); return; }
   if (inp.dataset && inp.dataset.f) { ui.f[inp.dataset.f] = inp.value; if (inp.dataset.f === 'zona') ui.f.distrito = ''; render(); return; }
   if (inp.dataset && inp.dataset.nmc) { ui.nmc = inp.value; return; }
   if (inp.dataset && inp.dataset.nx) { ui.nx[inp.dataset.nx] = inp.type === 'checkbox' ? inp.checked : inp.value; render(); return; }

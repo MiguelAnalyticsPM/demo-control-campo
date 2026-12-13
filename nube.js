@@ -123,7 +123,7 @@ var Nube = (function () {
     known = { marcas: {}, objetivos: {}, datos_adicionales: {} };
     marcas.forEach(function (m) { cfg.marcas.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); known.marcas[m.id] = JSON.stringify(m.excepto || []); });
     objs.forEach(function (m) { cfg.objetivos.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); known.objetivos[m.id] = JSON.stringify(m.excepto || []); });
-    extras.forEach(function (x) { cfg.extras.push({ _id: x.id, n: x.nombre, cliente: CU[x.cuenta_id], tipo: x.tipo, alcance: x.alcance, opciones: x.opciones || [], foto: !!x.con_foto, excepto: x.excepto || [] }); known.datos_adicionales[x.id] = JSON.stringify(x.excepto || []); });
+    extras.forEach(function (x) { cfg.extras.push({ _id: x.id, n: x.nombre, cliente: CU[x.cuenta_id], tipo: x.tipo, alcance: x.alcance, opciones: x.opciones || [], foto: !!x.con_foto, obligatorio: !!x.obligatorio, excepto: x.excepto || [] }); known.datos_adicionales[x.id] = JSON.stringify(x.excepto || []); });
     S.cfg = cfg; api.snap = snapshot();
     VENDS.length = 0;
     perfiles.filter(function (p) { return p.rol === 'vendedor'; }).forEach(function (p) { VENDS.push({ n: p.nombre, cli: CU[p.cuenta_id] || '', id: p.id }); });
@@ -344,7 +344,7 @@ var Nube = (function () {
           if (!it._id) {
             it._id = uuid();
             var fila = { id: it._id, org_id: org, cuenta_id: CUID[it.cliente], nombre: it.n, excepto: it.excepto || [] };
-            if (tabla === 'datos_adicionales') { fila.tipo = it.tipo; fila.alcance = it.alcance; fila.opciones = it.opciones || []; fila.con_foto = !!it.foto; }
+            if (tabla === 'datos_adicionales') { fila.tipo = it.tipo; fila.alcance = it.alcance; fila.opciones = it.opciones || []; fila.con_foto = !!it.foto; fila.obligatorio = !!it.obligatorio; }
             var r2 = await sb.from(tabla).insert(fila); if (r2.error) throw r2.error;
             known[tabla][it._id] = JSON.stringify(it.excepto || []);
           } else if (known[tabla][it._id] !== JSON.stringify(it.excepto || [])) {
