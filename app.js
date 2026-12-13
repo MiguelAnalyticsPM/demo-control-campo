@@ -494,26 +494,26 @@ function cfgLista(t, lista) {
         (q ? '<span class="note">Sin resultados.</span>' : '<span class="note">Escribe para buscar. Solo se muestran los primeros 5 resultados.</span>')) +
       (tags ? '<div class="chipsb" style="margin-top:8px">' + tags + '</div>' : '') + '</div>' : '';
     return '<div class="item' + (i === 0 ? ' first' : '') + '"><div class="row"><span><b>' + esc(m.n) + '</b>' +
-      '<br><span class="note">' + (m.cliente ? esc(m.cliente) + ' · ' : '') + (t === 'x' ? (m.foto ? 'con foto opcional · ' : '') + esc(m.tipo) + (m.tipo === 'Elegir una opción' ? ' (' + esc((m.opciones || []).join(', ')) + ')' : '') + ' · ' + (m.alcance === 'marca' ? 'por marca' : 'una vez por visita') + ' · ' : '') + (ex.length ? 'Excepto en ' + ex.length + (ex.length === 1 ? ' punto' : ' puntos') : 'En todos los puntos') + '</span></span>' +
+      (function (sub) { sub = sub.replace(/ · $/, ''); return sub ? '<br><span class="note">' + sub + '</span>' : ''; })((m.cliente && !cliSel() ? esc(m.cliente) + ' · ' : '') + (t === 'x' ? (m.foto ? 'con foto opcional · ' : '') + esc(m.tipo) + (m.tipo === 'Elegir una opción' ? ' (' + esc((m.opciones || []).join(', ')) + ')' : '') + ' · ' + (m.alcance === 'marca' ? 'por marca' : 'una vez por visita') + ' · ' : '') + (ex.length ? 'Excepto en ' + ex.length + (ex.length === 1 ? ' punto' : ' puntos') : '')) + '</span>' +
       '<span class="acts"><button class="out" data-act="exp" data-t="' + t + '" data-i="' + i + '" aria-expanded="' + abierto + '">Excepto en…</button>' +
       '<button class="out" data-act="delcfg" data-t="' + t + '" data-i="' + i + '">Quitar</button></span></div>' + det + '</div>';
   }).join('');
 }
 
 function panelForm() {
-  return '<div class="two"><div class="box"><span class="lbl">Marcas de ' + esc(cliSel() || 'todas las cuentas') + ' (en todos los puntos, salvo excepciones)</span>' + cfgLista('m', S.cfg.marcas) +
+  return '<div class="two"><div class="box"><span class="lbl">Marcas de ' + esc(cliSel() || 'todas las cuentas') + '</span>' + cfgLista('m', S.cfg.marcas) +
     '<div class="q-row"><input id="nm" class="txt" style="width:62%" placeholder="Nueva marca de ' + esc(cliSel() || 'cuenta') + '"><button class="btn g" style="width:auto;padding:0 14px" data-act="addmarca">Agregar</button></div></div>' +
-    '<div class="box"><span class="lbl">Objetivos de la visita de ' + esc(cliSel() || 'todas las cuentas') + ' (en todos los puntos, salvo excepciones)</span>' + cfgLista('o', S.cfg.objetivos) +
+    '<div class="box"><span class="lbl">Objetivos de la visita de ' + esc(cliSel() || 'todas las cuentas') + '</span>' + cfgLista('o', S.cfg.objetivos) +
     '<div class="q-row"><input id="no" class="txt" style="width:60%" placeholder="Nuevo objetivo"><button class="btn g" style="width:auto;padding:0 14px" data-act="addobj">Agregar</button></div></div></div>' +
     '<div class="box"><span class="lbl">Datos adicionales de ' + esc(cliSel() || 'todas las cuentas') + ' (los completa el mercaderista)</span>' + cfgLista('x', S.cfg.extras) +
     (S.cfg.extras.length ? '' : '<span class="note" style="display:block;margin-bottom:8px">Aún no hay datos adicionales. Agrega lo que necesites, por ejemplo "Hay material POP" (Sí/No) o "Frentes en góndola" (Número).</span>') +
-    '<div class="nx"><input id="xn" class="txt" placeholder="¿Qué quieres relevar?" value="' + esc(ui.nx.n) + '">' +
+    (ui.nxOpen ? '' : '<button class="btn g" data-act="nxabrir">+ Nuevo dato adicional</button>') + (ui.nxOpen ? '<div class="nx"><input id="xn" class="txt" placeholder="¿Qué quieres relevar?" value="' + esc(ui.nx.n) + '">' +
     '<div class="filters" style="margin:8px 0"><label class="fsel"><span>Tipo de dato</span><select data-nx="tipo">' + TIPOS.map(function (x) { return '<option' + (ui.nx.tipo === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>' +
     '<label class="fsel"><span>Se pregunta</span><select data-nx="alcance"><option value="marca"' + (ui.nx.alcance === 'marca' ? ' selected' : '') + '>Por cada marca</option><option value="visita"' + (ui.nx.alcance === 'visita' ? ' selected' : '') + '>Una vez por visita</option></select></label></div>' +
     (ui.nx.tipo !== 'Foto' ? '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-nx="foto"' + (ui.nx.foto ? ' checked' : '') + '> Permitir adjuntar una foto (opcional)</label>' : '') +
     (ui.nx.tipo === 'Elegir una opción' ? '<input id="xo" class="txt" style="margin-bottom:8px" placeholder="Opciones separadas por coma, por ejemplo: Alta, Media, Baja" value="' + esc(ui.nx.ops) + '">' : '') +
-    '<button class="btn g" data-act="addx">Agregar dato adicional</button></div></div>' +
-    '<span class="note">Los cambios se ven al entrar como vendedora, en la ficha de cada punto.</span>';
+    '<button class="btn g" data-act="addx">Agregar dato adicional</button></div>' : '') + '</div>' +
+    '';
 }
 
 function clienteView(u) {
@@ -581,7 +581,7 @@ document.addEventListener('click', function (e) {
     if (S.cfg.extras.some(function (x) { return x.n === nm2 && x.cliente === (cliSel() || S.cfg.clientes[0]); })) { toast('Ya existe'); return; }
     if (nx.tipo === 'Elegir una opción' && ops2.length < 2) { toast('Escribe al menos 2 opciones, separadas por coma'); return; }
     S.cfg.extras.push({ n: nm2, cliente: cliSel() || S.cfg.clientes[0], tipo: nx.tipo, alcance: nx.alcance, opciones: nx.tipo === 'Elegir una opción' ? ops2 : [], foto: !!nx.foto && nx.tipo !== 'Foto', excepto: [] });
-    ui.nx = { n: '', tipo: nx.tipo, alcance: nx.alcance, ops: '', foto: nx.foto }; save(); toast('Dato adicional agregado');
+    ui.nxOpen = false; ui.nx = { n: '', tipo: nx.tipo, alcance: nx.alcance, ops: '', foto: nx.foto }; save(); toast('Dato adicional agregado');
   }
   else if (a === 'marca') ui.marca = b.dataset.v;
   else if (a === 'mans') { d.marcas[ui.marca] = d.marcas[ui.marca] || {}; d.marcas[ui.marca][b.dataset.k] = b.dataset.v; }
@@ -641,6 +641,7 @@ document.addEventListener('click', function (e) {
     it.excepto = it.excepto || []; var jx = it.excepto.indexOf(px);
     if (jx >= 0) it.excepto.splice(jx, 1); else it.excepto.push(px); ui.q = ''; save();
   }
+  else if (a === 'nxabrir') ui.nxOpen = true;
   else if (a === 'refrescar') { Nube.refrescar(); Nube.sincronizar(); toast('Actualizando…'); return; }
   else if (a === 'sincr') { Nube.sincronizar(); toast('Enviando…'); return; }
   if (CLOUD) Nube.cfgSync();
