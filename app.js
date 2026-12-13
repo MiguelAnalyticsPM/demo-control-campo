@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b11';
+var VERSION = '13-dic b12';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -310,7 +310,10 @@ function xrow(x, ex, c) {
 function fichaView() {
   var p = pdvById(ui.pdv), d = ui.draft;
   var xm = ui.marca ? extrasPara(ui.pdv, 'marca', ui.marca).map(function (x) { return xrow(x, (d.marcas[ui.marca] || {}).extra, 'm'); }).join('') : '';
-  var xv = extrasPara(ui.pdv, 'visita').map(function (x) { return xrow(x, d.extra, 'v'); }).join('');
+  var xvAll = extrasPara(ui.pdv, 'visita');
+  var xvF = xvAll.filter(function (x) { return x.tipo === 'Foto'; }), xvO = xvAll.filter(function (x) { return x.tipo !== 'Foto'; });
+  var xv = xvO.map(function (x) { return xrow(x, d.extra, 'v'); }).join('');
+  var xvFhtml = xvF.map(function (x) { return xrow(x, d.extra, 'v'); }).join('');
   var yn = function (k, v, labels, act) {
     return '<div class="yn">' + labels.map(function (l) {
       return '<button data-act="' + (act || 'ans') + '" data-k="' + k + '" data-v="' + l + '"' + (v === l ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + l + '</button>';
@@ -341,7 +344,7 @@ function fichaView() {
     : '<button class="btn g" data-act="justificar">No pude visitar: justificar</button>';
   var boxObj = '<div class="box"><span class="lbl">Objetivos de la visita</span>' + objetivosHtml(ui.pdv) + '</div>';
   var boxCheck = '<div class="box"><span class="lbl">Check-in</span>' + checkin + '</div>';
-  var boxFotos = '<div class="box"><span class="lbl">Fotos de la visita (' + d.fotos.length + ')</span><div class="thumbs">' +
+  var boxFotos = (xvF.length ? '<div class="box"><span class="lbl">Fotos solicitadas</span>' + xvFhtml + '</div>' : '') + '<div class="box"><span class="lbl">' + (xvF.length ? 'Otras fotos de la visita' : 'Fotos de la visita') + ' (' + d.fotos.length + ')</span><div class="thumbs">' +
       d.fotos.map(function (f, i) { return '<div class="th"><img alt="Foto ' + (i + 1) + '" src="' + f + '"><button class="x" data-act="delfoto" data-i="' + i + '" aria-label="Quitar foto ' + (i + 1) + '">×</button></div>'; }).join('') +
       '<label class="slot add">+ Foto<input type="file" accept="image/*" capture="environment" hidden id="foto"></label></div>' +
       '<span class="note" style="display:block;margin-top:6px">Toca "+ Foto" para abrir la cámara del celular; puedes tomar varias, una por una. Cada foto lleva la hora y la ubicación escritas en la imagen.</span></div>';
@@ -359,13 +362,14 @@ function fichaView() {
     venta: ico('<circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.4 0-2.5.7-2.5 1.8 0 2.5 5 1.3 5 3.9 0 1.100-1.1 1.800-2.500 1.800-1.100 0-2-.5-2.600-1.300M12 6.500V8M12 16v1.500"/>')
   };
   var nm = marcas(ui.pdv), nok = nm.filter(function (x) { return marcaOk(d, x.k); }).length;
-  var nxv = extrasPara(ui.pdv, 'visita'), nxr = nxv.filter(function (x) { return d.extra && d.extra[x.n + '@' + x.cliente] !== undefined; }).length;
+  var nxv = xvO, nxr = nxv.filter(function (x) { return d.extra && d.extra[x.n + '@' + x.cliente] !== undefined; }).length;
+  var nfx = xvF.filter(function (x) { return d.extra && d.extra[x.n + '@' + x.cliente] !== undefined; }).length, nfs = nfx + d.fotos.length;
   var tile = function (sec, ic, titulo, est, hecho) {
     return '<button class="tile' + (hecho ? ' ok' : '') + '" data-act="sec" data-s="' + sec + '">' + ic + '<b>' + titulo + '</b><span>' + est + '</span></button>';
   };
   var tiles = '<div class="tiles">' +
     tile('checkin', ICO.checkin, 'Check-in', d.checked ? (d.fuera ? 'Fuera de rango' : 'Hecho ✓') : 'Pendiente', d.checked) +
-    tile('fotos', ICO.fotos, 'Foto de visita', d.fotos.length ? d.fotos.length + (d.fotos.length === 1 ? ' foto ✓' : ' fotos ✓') : 'Opcional', d.fotos.length > 0) +
+    tile('fotos', ICO.fotos, 'Foto de visita', nfs ? (xvF.length ? nfx + ' de ' + xvF.length + ' solicitadas' + (d.fotos.length ? ' + ' + d.fotos.length + ' libres' : '') : d.fotos.length + (d.fotos.length === 1 ? ' foto ✓' : ' fotos ✓')) : (xvF.length ? '0 de ' + xvF.length + ' solicitadas' : 'Opcional'), nfs > 0) +
     tile('rele', ICO.rele, 'Relevamiento', nm.length ? nok + ' de ' + nm.length + ' marcas' + (nok ? ' ✓' : '') : 'Sin marcas', nok > 0) +
     (xv ? tile('enc', ICO.enc, 'Encuestas', nxr + ' de ' + nxv.length + ' respondidas', nxr > 0) : '') +
     tile('venta', ICO.venta, 'Venta', d.venta ? (d.venta === 'Sí' ? 'Con venta ✓' : 'Sin venta ✓') : 'Pendiente', !!d.venta) +
@@ -392,7 +396,11 @@ function pendHtml() {
 }
 function vendedorView(u) {
   if (ui.pdv) return fichaView();
-  var cp = ui.conf != null ? pdvById(ui.conf) : null;
+  var cp = ui.conf != null ? pdvById(ui.conf) : null, rs = ui.resumen;
+  var resHtml = rs ? '<div class="lb" role="dialog" aria-modal="true"><div class="box" style="max-width:340px;width:100%"><h3 style="font-size:17px">Visita registrada ✓</h3><p style="margin:4px 0 10px"><b>' + esc(rs.name) + '</b></p>' +
+    '<div class="note" style="line-height:1.7">Ingreso: <b>' + hhmm(rs.entrada) + '</b><br>Salida: <b>' + hhmm(rs.salida) + '</b><br>Tiempo en tienda: <b>' + rs.dur + ' min</b><br>Ubicación: <b>' + (rs.simulado ? 'simulada' : (rs.fuera ? 'fuera de rango (' + rs.dist + ' m)' : 'en rango (' + rs.dist + ' m)')) + '</b><br>Marcas relevadas: <b>' + rs.marcas + '</b> · Fotos: <b>' + rs.fotos + '</b><br>Venta: <b>' + esc(rs.venta || '—') + '</b></div>' +
+    (CLOUD ? '<p class="note" style="margin:8px 0 0">' + (Nube.pendientes() ? 'Se enviará a la nube apenas haya señal.' : 'Enviado a la nube.') + '</p>' : '') +
+    '<button class="btn" style="margin-top:12px" data-act="resok">Listo</button></div></div>' : '';
   var done = S.hechas.length + Object.keys(S.just).length, total = PUNTOS.length;
   var body;
   if (ui.tab === 'ruta') {
@@ -411,7 +419,7 @@ function vendedorView(u) {
   el('<header class="h"><div class="row"><b>Ruta Lima Norte</b>' + (S.ausente ? '<span class="st w">Ausente</span>' : (S.started ? '<span class="st ok">En jornada ' + hhmm(S.startedAt) + '</span>' : '<span class="st">Sin iniciar</span>')) + '</div>' +
     '<div class="row"><span class="note">' + u.name + ' · ' + esc(miCli()) + ' · ' + new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' }) + '</span><span class="num">' + done + ' / ' + total + '</span></div>' +
     '<div class="row"><span></span><button class="out" data-act="salir">Cerrar sesión</button></div></header>' +
-    pendHtml() + '<div class="prog"><i style="width:' + (total ? Math.round(done / total * 100) : 0) + '%"></i></div><main class="m">' + body + '</main>' + nav(ui.tab) + (cp ? '<div class="lb" role="dialog" aria-modal="true"><div class="box" style="max-width:340px;width:100%"><h3 style="font-size:17px">¿Iniciar actividades en este punto?</h3><p style="margin:6px 0 14px"><b>' + esc(cp.name) + '</b><br><span class="note">' + esc(cp.addr) + '</span></p><button class="btn" data-act="confsi">Sí, iniciar</button><button class="out" style="margin-top:8px;width:100%" data-act="confno">No, volver</button></div></div>' : ''));
+    pendHtml() + '<div class="prog"><i style="width:' + (total ? Math.round(done / total * 100) : 0) + '%"></i></div><main class="m">' + body + '</main>' + nav(ui.tab) + resHtml + (cp ? '<div class="lb" role="dialog" aria-modal="true"><div class="box" style="max-width:340px;width:100%"><h3 style="font-size:17px">¿Iniciar actividades en este punto?</h3><p style="margin:6px 0 14px"><b>' + esc(cp.name) + '</b><br><span class="note">' + esc(cp.addr) + '</span></p><button class="btn" data-act="confsi">Sí, iniciar</button><button class="out" style="margin-top:8px;width:100%" data-act="confno">No, volver</button></div></div>' : ''));
 }
 
 /* ---------- Panel del gerente ---------- */
@@ -616,6 +624,7 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'back') { if (hayDatos(d)) ui.salirConf = true; else { ui.pdv = null; ui.draft = null; ui.sec = null; } }
   else if (a === 'seguir') ui.salirConf = false;
+  else if (a === 'resok') ui.resumen = null;
   else if (a === 'descartar') { (d && d.bigs || []).forEach(function (x) { if (x) Big.del(x); }); ui.salirConf = false; ui.pdv = null; ui.draft = null; ui.sec = null; }
   else if (a === 'sec') ui.sec = b.dataset.s;
   else if (a === 'secback') ui.sec = null;
@@ -675,7 +684,8 @@ document.addEventListener('click', function (e) {
     var now = Date.now(), marcasV = {};
     Object.keys(d.marcas).forEach(function (k) { if (marcaOk(d, k)) { marcasV[k] = copia(d.marcas[k]); S.ult[ui.pdv] = S.ult[ui.pdv] || {}; S.ult[ui.pdv][k] = { expo: d.marcas[k].expo, quiebre: d.marcas[k].quiebre, precio: d.marcas[k].precio || (S.ult[ui.pdv][k] || ultimo(ui.pdv, k)).precio, ts: now }; } });
     var vs0 = { id: CLOUD ? uuid() : 'v' + now, pdv: ui.pdv, vend: yo(), ts: now, dur: Math.max(1, Math.round((now - d.ts) / 60000)), venta: d.venta, nv: d.nv.slice(), otro: d.otro || '', marcas: marcasV, fotos: d.fotos.slice(), bigs: (d.bigs || []).slice(), xbig: copia(d.xbig || {}), extra: copia(d.extra || {}), gps: d.gps || null, dist: d.dist, fuera: !!d.fuera, simulado: !!d.simulado }; S.visitas.push(vs0); if (CLOUD) Nube.encolar(vs0);
-    S.hechas.push(ui.pdv); save(); toast('Visita registrada'); ui.pdv = null; ui.draft = null;
+    ui.resumen = { name: (pdvById(ui.pdv) || {}).name, entrada: d.ts, salida: now, dur: vs0.dur, dist: d.dist, fuera: !!d.fuera, simulado: !!d.simulado, fotos: d.fotos.length, marcas: Object.keys(marcasV).length, venta: d.venta, sync: CLOUD ? 1 : 0 };
+    S.hechas.push(ui.pdv); save(); ui.pdv = null; ui.draft = null; ui.sec = null;
   }
   else if (a === 'reset') { var cfg0 = S.cfg, geo0 = S.geo; S = seed(); S.cfg = cfg0; S.geo = geo0; S.user = 'ana@demo.pe'; save(); toast('Datos reiniciados'); }
   else if (a === 'salir') { if (CLOUD) Nube.salir(); S.user = null; ui.cliente = null; ui.tab = 'ruta'; ui.pdv = null; ui.gtab = 'resumen'; ui.sel = null; save(); }
