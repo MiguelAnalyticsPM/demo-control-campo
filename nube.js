@@ -40,7 +40,7 @@ var Nube = (function () {
     try {
       api.paso = 'sesión';
       var s = await limite(sb.auth.getSession(), 8000, 'sesión');
-      if (s.data && s.data.session) { await limite(api.cargar(s.data.session.user), 20000, 'carga'); return; }
+      if (s.data && s.data.session) { await limite(api.cargar(s.data.session.user), 20000, 'carga'); render(); return; }
     } catch (e) {
       ui.err = 'No se pudo abrir tu sesión: ' + err(e) + '. Ingresa de nuevo.';
       try { await sb.auth.signOut({ scope: 'local' }); } catch (x) {}
