@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b7';
+var VERSION = '13-dic b8';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -416,7 +416,18 @@ function filtros(conVenta) {
     (act ? '<button class="out" data-act="limpiar">Limpiar</button>' : '') + '</div>' +
     (chips ? '<div class="chipsb" style="margin:0">' + chips + '</div>' : '') + panel;
 }
-function fotoTile(f) { return f === '@ej' ? '<div class="ej">Foto de ejemplo</div>' : '<img alt="Foto de la visita" src="' + f + '">'; }
+function fotoTile(f, ruta) { return f === '@ej' ? '<div class="ej">Foto de ejemplo</div>' : '<img alt="Foto de la visita" data-foto="1"' + (ruta ? ' data-ruta="' + esc(ruta) + '"' : '') + ' src="' + f + '">'; }
+function abrirFoto(src, ruta) {
+  var o = document.createElement('div'); o.id = 'lb'; o.className = 'lb';
+  o.innerHTML = '<button class="lbx" data-lbx="1" aria-label="Cerrar">Cerrar ✕</button><img alt="Foto ampliada" src="' + src + '"><span class="note lbn">' + (ruta ? 'Cargando la foto en calidad completa…' : '') + '</span>';
+  document.body.appendChild(o);
+  if (ruta && CLOUD) {
+    Nube.firmar([ruta]).then(function () {
+      var u = Nube.url(ruta), im = o.querySelector('img'), n = o.querySelector('.lbn'); if (!u || !im) { if (n) n.textContent = ''; return; }
+      var t = new Image(); t.onload = function () { im.src = u; if (n) n.textContent = 'Calidad completa'; }; t.onerror = function () { if (n) n.textContent = ''; }; t.src = u;
+    }, function () { var n = o.querySelector('.lbn'); if (n) n.textContent = ''; });
+  }
+}
 
 function estadoV(nm) {
   var a = ausentes();
@@ -474,7 +485,7 @@ function panelVisitas() {
       '<span class="note">' + esc(p.addr) + ' · ' + esc(v.vend) + ' · ' + hhmm(v.ts) + ' · ' + v.dur + ' min en tienda' + gpsTxt(v) + '</span>' +
       '<div class="scroll"><table><thead><tr><th>Marca</th><th>Exhibición</th><th>Stock</th><th>Precio</th></tr></thead><tbody>' + ms + '</tbody></table></div>' +
       (xsOf(v).length ? '<div class="note" style="margin-top:8px"><b>Datos adicionales</b><br>' + xsOf(v).join('<br>') + '</div>' : '') +
-      '<div class="thumbs" style="margin-top:10px">' + (v.fotos.map(function (f) { return '<div class="th big">' + fotoTile(f) + '</div>'; }).join('') || '<span class="note">Sin fotos.</span>') + '</div></div>';
+      '<div class="thumbs" style="margin-top:10px">' + (v.fotos.map(function (f, i) { return '<div class="th big">' + fotoTile(f, v.fotosFull && v.fotosFull[i]) + '</div>'; }).join('') || '<span class="note">Sin fotos.</span>') + '</div></div>';
   }
   return filtros(true) + '<div class="note">' + vs.length + ' visita(s). Toca una fila para ver el detalle de esa tienda.</div>' +
     '<div class="box"><div class="scroll"><table><thead><tr><th>Punto</th><th>Vendedor</th><th>Fecha y hora</th><th>Venta</th><th>Motivo (no venta o no visita)</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' + det;
@@ -482,7 +493,7 @@ function panelVisitas() {
 
 function panelFotos() {
   var vs = visitasFiltradas(), tiles = [];
-  vs.forEach(function (v) { var p = pdvById(v.pdv); fotosExtra(v).forEach(function (x) { tiles.push('<figure class="gal"><div class="th big">' + fotoTile(x.f) + '</div><figcaption><b>' + esc(p.name) + '</b><br><span class="note">' + esc(x.n) + ' · ' + esc(v.vend) + '</span></figcaption></figure>'); }); v.fotos.forEach(function (f) { tiles.push('<figure class="gal">' + '<div class="th big">' + fotoTile(f) + '</div><figcaption><b>' + esc(p.name) + '</b><br><span class="note">' + esc(v.vend) + ' · ' + hhmm(v.ts) + '</span></figcaption></figure>'); }); });
+  vs.forEach(function (v) { var p = pdvById(v.pdv); fotosExtra(v).forEach(function (x) { tiles.push('<figure class="gal"><div class="th big">' + fotoTile(x.f, x.ruta) + '</div><figcaption><b>' + esc(p.name) + '</b><br><span class="note">' + esc(x.n) + ' · ' + esc(v.vend) + '</span></figcaption></figure>'); }); v.fotos.forEach(function (f, i) { tiles.push('<figure class="gal">' + '<div class="th big">' + fotoTile(f, v.fotosFull && v.fotosFull[i]) + '</div><figcaption><b>' + esc(p.name) + '</b><br><span class="note">' + esc(v.vend) + ' · ' + hhmm(v.ts) + '</span></figcaption></figure>'); }); });
   return filtros(false) + (tiles.length ? '<div class="row" style="margin:8px 0"><span></span><button class="btn g" style="width:auto;height:38px;padding:0 14px" data-act="zipfotos"' + (ui.zip ? ' disabled' : '') + '>' + (ui.zip ? 'Preparando zip…' : 'Descargar fotos (' + tiles.length + ')') + '</button></div>' : '') + '<div class="note">' + tiles.length + ' foto(s). Usa "Solo con quiebre" y la marca para revisar rápido sin salir a campo.</div>' +
     '<div class="galeria">' + (tiles.join('') || '<span class="note">No hay fotos con estos filtros.</span>') + '</div>';
 }
@@ -554,6 +565,9 @@ function render() {
 
 /* ---------- Eventos ---------- */
 document.addEventListener('click', function (e) {
+  if (e.target.closest && e.target.closest('[data-lbx]')) { var lb = document.getElementById('lb'); if (lb) lb.remove(); return; }
+  var ft = e.target.closest && e.target.closest('img[data-foto]');
+  if (ft) { abrirFoto(ft.getAttribute('src'), ft.dataset.ruta); return; }
   var t = e.target.closest('[data-tab]');
   if (t) { ui.tab = t.dataset.tab; render(); return; }
   var gt = e.target.closest('[data-gtab]');
@@ -655,6 +669,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'sincr') { Nube.sincronizar(); toast('Enviando…'); return; }
   if (CLOUD) Nube.cfgSync();
   render();
+  if (a === 'sel') { var dd = document.querySelector('.detalle'); if (dd && dd.scrollIntoView) dd.scrollIntoView({ block: 'start' }); }
 });
 
 document.addEventListener('change', function (e) {
