@@ -1,0 +1,17 @@
+{
+  "name": "Control de equipos en campo",
+  "short_name": "Campo",
+  "description": "Registro de visitas con GPS y fotos para vendedores y mercaderistas",
+  "lang": "es-PE",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F3F6F9",
+  "theme_color": "#0E7490",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

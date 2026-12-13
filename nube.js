@@ -53,13 +53,47 @@ var Nube = (function () {
   api.iniciar = function () { sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } }); api.sb = sb; };
   function limite(p, ms, quien) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('Tardó demasiado (' + quien + ' · paso: ' + api.paso + ')')); }, ms); })]); }
   api.paso = 'inicio';
+  var CK = 'demo_v1f_cache';
+  function guardarCache() {
+    try { localStorage.setItem(CK, JSON.stringify({ me: me, org: org, CU: CU, CUID: CUID, PN: PN, known: known, cfg: S.cfg, vends: VENDS, todos: TODOS, ruta: PUNTOS, geo: S.geo, email: USERS[0] && USERS[0].email })); } catch (e) {}
+  }
+  function leerCache() { try { return JSON.parse(localStorage.getItem(CK) || 'null'); } catch (e) { return null; } }
+  function restaurar(c) {
+    me = c.me; api.me = me; org = c.org; api.org = org; CU = c.CU; CUID = c.CUID; PN = c.PN; known = c.known;
+    S.cfg = c.cfg; api.snap = snapshot(); S.geo = c.geo || {};
+    VENDS.length = 0; c.vends.forEach(function (x) { VENDS.push(x); });
+    TODOS.length = 0; c.todos.forEach(function (x) { TODOS.push(x); });
+    PUNTOS.length = 0; c.ruta.forEach(function (x) { PUNTOS.push(x); });
+    USERS.length = 0; USERS.push({ email: c.email, name: me.nombre, role: me.rol }); S.user = c.email;
+    S.cola = (S.cola || []).filter(function (v) { return v.vid === me.id; }); S.colaA = (S.colaA || []).filter(function (a) { return a.vid === me.id; });
+    api.modoOffline = true; api.aus = api.aus || {};
+    iniciarTimer();
+  }
+  function iniciarTimer() {
+    clearInterval(api.tmr);
+    api.tmr = setInterval(function () { api.sincronizar(); if (me && me.rol === 'gerente' && !api.modoOffline) api.refrescar(); }, 60000);
+  }
+  window.addEventListener('online', function () {
+    if (!api.modoOffline || !me) return;
+    api.cargar({ id: me.id, email: USERS[0].email }).then(function () { api.modoOffline = false; render(); }, function () {});
+  });
   api.arrancar = async function () {
     api.iniciar();
+    var cache = leerCache();
     try {
       api.paso = 'sesión';
-      var s = await limite(sb.auth.getSession(), 8000, 'sesión');
-      if (s.data && s.data.session) { await limite(api.cargar(s.data.session.user), 20000, 'carga'); render(); return; }
+      var s = await limite(sb.auth.getSession(), navigator.onLine ? 8000 : 2500, 'sesión');
+      var ses = s.data && s.data.session;
+      if (ses) {
+        var cacheOk = cache && cache.me && cache.me.id === ses.user.id;
+        if (!navigator.onLine && cacheOk) { restaurar(cache); render(); return; }
+        try { await limite(api.cargar(ses.user), 20000, 'carga'); }
+        catch (e) { if (cacheOk) { restaurar(cache); toast('Sin conexión estable: usando los datos guardados'); } else throw e; }
+        render(); return;
+      }
+      if (cache && !navigator.onLine) { restaurar(cache); render(); return; }
     } catch (e) {
+      if (cache && !navigator.onLine) { restaurar(cache); render(); return; }
       ui.err = 'No se pudo abrir tu sesión: ' + err(e) + '. Ingresa de nuevo.';
       try { await sb.auth.signOut({ scope: 'local' }); } catch (x) {}
     }
@@ -70,7 +104,7 @@ var Nube = (function () {
     if (r.error) throw r.error;
     await api.cargar(r.data.user);
   };
-  api.salir = async function () { clearInterval(api.tmr); try { await sb.auth.signOut(); } catch (e) {} me = null; api.me = null; S.user = null; };
+  api.salir = async function () { clearInterval(api.tmr); try { localStorage.removeItem('demo_v1f_cache'); } catch (e) {} try { await sb.auth.signOut(); } catch (e) {} me = null; api.me = null; S.user = null; };
 
   /* ----- Cargar configuración, puntos y ruta ----- */
   api.cargar = async function (user) {
@@ -109,10 +143,10 @@ var Nube = (function () {
     S.cola = (S.cola || []).filter(function (v) { return v.vid === me.id; });
     S.colaA = (S.colaA || []).filter(function (a) { return a.vid === me.id; });
     if (S.startedAt && fecha(S.startedAt) !== hoy()) { S.started = false; S.startedAt = null; }
+    guardarCache(); api.modoOffline = false;
     api.paso = 'visitas';
     await api.refrescar(true);
-    clearInterval(api.tmr);
-    api.tmr = setInterval(function () { api.sincronizar(); if (me && me.rol === 'gerente') api.refrescar(); }, 60000);
+    iniciarTimer();
     api.sincronizar();
   };
 
