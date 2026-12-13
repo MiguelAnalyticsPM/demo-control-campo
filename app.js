@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b10';
+var VERSION = '13-dic b11';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -339,24 +339,52 @@ function fichaView() {
   var motivos = ui.motivos
     ? motivoBox('just', MOTIVOS, 'Motivo por el que no pudiste visitar')
     : '<button class="btn g" data-act="justificar">No pude visitar: justificar</button>';
-  el('<header class="h"><button class="back" data-act="back">← Volver a la ruta</button><h2 style="font-size:19px">' + esc(p.name) + '</h2><span class="note">' + esc(p.addr) + ' · programada ' + p.hora + '</span><span class="note">' + esc(p.cadena) + ' · ' + esc(p.distrito) + ' (' + zonaTxt(p.zona) + ')</span></header>' +
-    '<main class="m"><div class="pad">' +
-    '<div class="box"><span class="lbl">Objetivos de la visita</span>' + objetivosHtml(ui.pdv) + '</div>' +
-    '<div class="box"><span class="lbl">Check-in</span>' + checkin + '</div>' +
-    '<div class="box"><span class="lbl">Fotos de la visita (' + d.fotos.length + ')</span><div class="thumbs">' +
+  var boxObj = '<div class="box"><span class="lbl">Objetivos de la visita</span>' + objetivosHtml(ui.pdv) + '</div>';
+  var boxCheck = '<div class="box"><span class="lbl">Check-in</span>' + checkin + '</div>';
+  var boxFotos = '<div class="box"><span class="lbl">Fotos de la visita (' + d.fotos.length + ')</span><div class="thumbs">' +
       d.fotos.map(function (f, i) { return '<div class="th"><img alt="Foto ' + (i + 1) + '" src="' + f + '"><button class="x" data-act="delfoto" data-i="' + i + '" aria-label="Quitar foto ' + (i + 1) + '">×</button></div>'; }).join('') +
       '<label class="slot add">+ Foto<input type="file" accept="image/*" capture="environment" hidden id="foto"></label></div>' +
-      '<span class="note" style="display:block;margin-top:6px">Toca "+ Foto" para abrir la cámara del celular; puedes tomar varias, una por una. Cada foto lleva la hora y la ubicación escritas en la imagen.</span></div>' +
-    '<div class="box"><span class="lbl">Relevamiento por marca</span>' + preguntas + '</div>' +
-    (xv ? '<div class="box"><span class="lbl">Datos adicionales de la visita</span>' + xv + '</div>' : '') +
-    '<div class="box"><span class="lbl">¿Se realizó venta?</span>' + yn('venta', d.venta, ['Sí', 'No'], 'venta') +
+      '<span class="note" style="display:block;margin-top:6px">Toca "+ Foto" para abrir la cámara del celular; puedes tomar varias, una por una. Cada foto lleva la hora y la ubicación escritas en la imagen.</span></div>';
+  var boxRele = '<div class="box"><span class="lbl">Relevamiento por marca</span>' + preguntas + '</div>';
+  var boxXv = xv ? '<div class="box"><span class="lbl">Encuestas de la visita</span>' + xv + '</div>' : '';
+  var boxVenta = '<div class="box"><span class="lbl">¿Se realizó venta?</span>' + yn('venta', d.venta, ['Sí', 'No'], 'venta') +
       (d.venta === 'No' ? '<span class="lbl" style="margin-top:12px">Motivo de no venta (puedes marcar varios)</span><div class="chipsb">' + NOVENTA.map(function (m) { var on = d.nv.indexOf(m) >= 0; return '<button class="chipb' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="nov" data-v="' + m + '">' + m + '</button>'; }).join('') + '</div>' +
-        (d.nv.indexOf('Otro motivo') >= 0 ? '<div class="field"><label for="otro">Escribe el otro motivo</label><input id="otro" class="txt" maxlength="120" value="' + esc(d.otro || '') + '"></div>' : '') : '') + '</div>' +
+        (d.nv.indexOf('Otro motivo') >= 0 ? '<div class="field"><label for="otro">Escribe el otro motivo</label><input id="otro" class="txt" maxlength="120" value="' + esc(d.otro || '') + '"></div>' : '') : '') + '</div>';
+  var ico = function (path) { return '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>'; };
+  var ICO = {
+    checkin: ico('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+    fotos: ico('<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+    rele: ico('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/>'),
+    enc: ico('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>'),
+    venta: ico('<circle cx="12" cy="12" r="9"/><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.4 0-2.5.7-2.5 1.8 0 2.5 5 1.3 5 3.9 0 1.100-1.1 1.800-2.500 1.800-1.100 0-2-.5-2.600-1.300M12 6.500V8M12 16v1.500"/>')
+  };
+  var nm = marcas(ui.pdv), nok = nm.filter(function (x) { return marcaOk(d, x.k); }).length;
+  var nxv = extrasPara(ui.pdv, 'visita'), nxr = nxv.filter(function (x) { return d.extra && d.extra[x.n + '@' + x.cliente] !== undefined; }).length;
+  var tile = function (sec, ic, titulo, est, hecho) {
+    return '<button class="tile' + (hecho ? ' ok' : '') + '" data-act="sec" data-s="' + sec + '">' + ic + '<b>' + titulo + '</b><span>' + est + '</span></button>';
+  };
+  var tiles = '<div class="tiles">' +
+    tile('checkin', ICO.checkin, 'Check-in', d.checked ? (d.fuera ? 'Fuera de rango' : 'Hecho ✓') : 'Pendiente', d.checked) +
+    tile('fotos', ICO.fotos, 'Foto de visita', d.fotos.length ? d.fotos.length + (d.fotos.length === 1 ? ' foto ✓' : ' fotos ✓') : 'Opcional', d.fotos.length > 0) +
+    tile('rele', ICO.rele, 'Relevamiento', nm.length ? nok + ' de ' + nm.length + ' marcas' + (nok ? ' ✓' : '') : 'Sin marcas', nok > 0) +
+    (xv ? tile('enc', ICO.enc, 'Encuestas', nxr + ' de ' + nxv.length + ' respondidas', nxr > 0) : '') +
+    tile('venta', ICO.venta, 'Venta', d.venta ? (d.venta === 'Sí' ? 'Con venta ✓' : 'Sin venta ✓') : 'Pendiente', !!d.venta) +
+    '</div>';
+  var cab = '<header class="h">' + (ui.sec ? '<button class="back" data-act="secback">← Volver al punto</button>' : '<button class="back" data-act="back">← Volver a la ruta</button>') + '<h2 style="font-size:19px">' + esc(p.name) + '</h2><span class="note">' + esc(p.addr) + ' · programada ' + p.hora + '</span><span class="note">' + esc(p.cadena) + ' · ' + esc(p.distrito) + ' (' + zonaTxt(p.zona) + ')</span></header>';
+  var modal = ui.salirConf ? '<div class="lb" role="dialog" aria-modal="true"><div class="box" style="max-width:340px;width:100%"><h3 style="font-size:17px">Estás en un punto de venta</h3><p style="margin:6px 0 14px" class="note">Ya ingresaste información en <b>' + esc(p.name) + '</b>. Si vuelves a la ruta sin registrar la salida, se perderá.</p><button class="btn" data-act="seguir">Seguir en el punto</button><button class="out" style="margin-top:8px;width:100%" data-act="descartar">Salir y descartar</button></div></div>' : '';
+  var cuerpo;
+  if (ui.sec === 'checkin') cuerpo = boxCheck;
+  else if (ui.sec === 'fotos') cuerpo = boxFotos;
+  else if (ui.sec === 'rele') cuerpo = boxRele;
+  else if (ui.sec === 'enc') cuerpo = boxXv;
+  else if (ui.sec === 'venta') cuerpo = boxVenta;
+  else cuerpo = boxObj + tiles +
     '<button class="btn" data-act="salida"' + (faltan.length ? ' disabled' : '') + '>Registrar salida</button>' +
-    (faltan.length ? '<span class="note">Falta: ' + faltan.join(', ') + '.</span>' : '') + motivos +
-    '</div></main>');
+    (faltan.length ? '<span class="note">Falta: ' + faltan.join(', ') + '.</span>' : '') + motivos;
+  el(cab + '<main class="m"><div class="pad">' + cuerpo + '</div></main>' + modal);
 }
 
+function hayDatos(d) { return !!(d && (d.checked || (d.fotos && d.fotos.length) || d.venta || Object.keys(d.marcas || {}).length || Object.keys(d.extra || {}).length)); }
 function pendHtml() {
   if (!CLOUD) return '';
   var n = Nube.pendientes(); if (!n) return '';
@@ -583,10 +611,14 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'confno') ui.conf = null;
   else if (a === 'confsi') {
-    var id = ui.conf; ui.conf = null; if (id === null || id === undefined) return;
+    var id = ui.conf; ui.conf = null; ui.sec = null; ui.salirConf = false; if (id === null || id === undefined) return;
     ui.gpsBusy = false; ui.gpsErr = ''; ui.pdv = id; ui.motivos = false; ui.pm = null; ui.marca = null; ui.draft = { bigs: [], checked: false, dist: 0, ts: 0, marcas: {}, venta: null, nv: [], otro: '', fotos: [], bigs: [], extra: {} };
   }
-  else if (a === 'back') { ui.pdv = null; ui.draft = null; }
+  else if (a === 'back') { if (hayDatos(d)) ui.salirConf = true; else { ui.pdv = null; ui.draft = null; ui.sec = null; } }
+  else if (a === 'seguir') ui.salirConf = false;
+  else if (a === 'descartar') { (d && d.bigs || []).forEach(function (x) { if (x) Big.del(x); }); ui.salirConf = false; ui.pdv = null; ui.draft = null; ui.sec = null; }
+  else if (a === 'sec') ui.sec = b.dataset.s;
+  else if (a === 'secback') ui.sec = null;
   else if (a === 'checkin') gpsCheckin();
   else if (a === 'simcheck') { d.checked = true; d.simulado = true; d.gps = null; d.fuera = false; d.dist = 20 + Math.floor(Math.random() * 60); d.ts = Date.now(); ui.gpsErr = ''; toast('Ubicación simulada'); }
   else if (a === 'delfoto') { var di = +b.dataset.i; d.fotos.splice(di, 1); var bg = (d.bigs || []).splice(di, 1)[0]; if (bg) Big.del(bg); }

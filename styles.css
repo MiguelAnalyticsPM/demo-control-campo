@@ -120,3 +120,10 @@ html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 header.h{padding-top:calc(12px + env(safe-area-inset-top))}
 nav.tabs{padding-bottom:env(safe-area-inset-bottom)}
 .login{padding-top:calc(24px + env(safe-area-inset-top))}
+
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 12px}
+.tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px;border:1px solid var(--edge);border-radius:8px;background:#fff;color:var(--acc);text-align:left;min-height:104px}
+.tile b{color:var(--ink);font-size:15px}
+.tile span{font-size:13px;color:var(--mut)}
+.tile.ok{border-color:#166534;background:#F0FDF4}
+.tile.ok span{color:#166534;font-weight:600}
