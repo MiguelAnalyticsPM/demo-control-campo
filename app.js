@@ -476,7 +476,7 @@ function panelVisitas() {
 function panelFotos() {
   var vs = visitasFiltradas(), tiles = [];
   vs.forEach(function (v) { var p = pdvById(v.pdv); fotosExtra(v).forEach(function (x) { tiles.push('<figure class="gal"><div class="th big">' + fotoTile(x.f) + '</div><figcaption><b>' + esc(p.name) + '</b><br><span class="note">' + esc(x.n) + ' · ' + esc(v.vend) + '</span></figcaption></figure>'); }); v.fotos.forEach(function (f) { tiles.push('<figure class="gal">' + '<div class="th big">' + fotoTile(f) + '</div><figcaption><b>' + esc(p.name) + '</b><br><span class="note">' + esc(v.vend) + ' · ' + hhmm(v.ts) + '</span></figcaption></figure>'); }); });
-  return filtros(false) + '<div class="note">' + tiles.length + ' foto(s). Usa "Solo con quiebre" y la marca para revisar rápido sin salir a campo.</div>' +
+  return filtros(false) + (tiles.length ? '<div class="row" style="margin:8px 0"><span></span><button class="btn g" style="width:auto;height:38px;padding:0 14px" data-act="zipfotos"' + (ui.zip ? ' disabled' : '') + '>' + (ui.zip ? 'Preparando zip…' : 'Descargar fotos (' + tiles.length + ')') + '</button></div>' : '') + '<div class="note">' + tiles.length + ' foto(s). Usa "Solo con quiebre" y la marca para revisar rápido sin salir a campo.</div>' +
     '<div class="galeria">' + (tiles.join('') || '<span class="note">No hay fotos con estos filtros.</span>') + '</div>';
 }
 
@@ -642,6 +642,7 @@ document.addEventListener('click', function (e) {
     if (jx >= 0) it.excepto.splice(jx, 1); else it.excepto.push(px); ui.q = ''; save();
   }
   else if (a === 'nxabrir') ui.nxOpen = true;
+  else if (a === 'zipfotos') { descargarFotos(); }
   else if (a === 'refrescar') { Nube.refrescar(); Nube.sincronizar(); toast('Actualizando…'); return; }
   else if (a === 'sincr') { Nube.sincronizar(); toast('Enviando…'); return; }
   if (CLOUD) Nube.cfgSync();
@@ -693,6 +694,29 @@ document.addEventListener('input', function (e) {
   var despues = faltanDe(d).join('|') + '|' + marcaOk(d, ui.marca);
   if (antes !== despues) { var id = t.id, pos = t.selectionStart; render(); var i = document.getElementById(id); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (x) {} } }
 });
+
+/* ---------- Descargar fotos en zip ---------- */
+function descargarFotos() {
+  if (ui.zip) return;
+  if (typeof JSZip === 'undefined') { toast('No se cargó el compresor. Revisa tu conexión y recarga.'); return; }
+  var items = [], clean = function (t) { return String(t || '').replace(/[^\w\-áéíóúñÁÉÍÓÚÑ ]+/g, '').trim().replace(/ +/g, '_').slice(0, 40); };
+  visitasFiltradas().forEach(function (v) {
+    var p = pdvById(v.pdv) || { name: 'punto' }, base = dkey(v.ts) + '_' + clean(v.vend) + '_' + clean(p.name);
+    fotosExtra(v).forEach(function (x, i) { items.push({ f: x.f, n: base + '_' + clean(x.n) + '.jpg' }); });
+    (v.fotos || []).forEach(function (f, i) { if (esFoto(f)) items.push({ f: f, n: base + '_' + (i + 1) + '.jpg' }); });
+  });
+  if (!items.length) { toast('No hay fotos con estos filtros'); return; }
+  ui.zip = true; render();
+  var zip = new JSZip(), usados = {}, fallas = 0;
+  Promise.all(items.map(function (it) {
+    return fetch(it.f).then(function (r) { if (!r.ok) throw new Error('x'); return r.blob(); }).then(function (b) {
+      var n = it.n, k = 1; while (usados[n]) { n = it.n.replace(/\.jpg$/, '_' + (++k) + '.jpg'); } usados[n] = 1; zip.file(n, b);
+    }).catch(function () { fallas++; });
+  })).then(function () { return zip.generateAsync({ type: 'blob' }); }).then(function (blob) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'fotos_' + hoy() + '.zip'; document.body.appendChild(a); a.click(); a.remove();
+    toast('Fotos descargadas: ' + (items.length - fallas) + (fallas ? ' (' + fallas + ' no se pudieron bajar)' : ''));
+  }).catch(function () { toast('No se pudo crear el zip'); }).then(function () { ui.zip = false; render(); });
+}
 
 /* ---------- Exportar a Excel ---------- */
 var DL = { mode: null, api: null };
