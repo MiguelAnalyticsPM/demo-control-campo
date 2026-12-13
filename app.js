@@ -195,16 +195,17 @@ function fotosExtra(v) {
   Object.keys(v.marcas).forEach(function (k) { Object.keys(v.marcas[k].extra || {}).forEach(function (n) { if (esFoto(v.marcas[k].extra[n])) r.push({ f: v.marcas[k].extra[n], n: k + ' · ' + kn(n) }); }); });
   return r;
 }
+var FOTO_PX = 720, FOTO_Q = 0.72;
 function reducir(file, cb, stamp) {
   var rd = new FileReader();
   rd.onload = function () {
     var img = new Image();
     img.onload = function () {
-      var s = Math.min(1, 480 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      var s = Math.min(1, FOTO_PX / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      if (stamp) { var cx = c.getContext('2d'); cx.fillStyle = 'rgba(0,0,0,.6)'; cx.fillRect(0, c.height - 20, c.width, 20); cx.fillStyle = '#fff'; cx.font = '12px sans-serif'; cx.fillText(stamp, 5, c.height - 6); }
-      cb(c.toDataURL('image/jpeg', 0.65));
+      if (stamp) { var cx = c.getContext('2d'); cx.fillStyle = 'rgba(0,0,0,.6)'; var fs = Math.max(12, Math.round(Math.max(c.width, c.height) / 40)); cx.fillRect(0, c.height - fs - 8, c.width, fs + 8); cx.fillStyle = '#fff'; cx.font = fs + 'px sans-serif'; cx.fillText(stamp, 5, c.height - 6); }
+      cb(c.toDataURL('image/jpeg', FOTO_Q));
     };
     img.onerror = function () { cb(null); };
     img.src = rd.result;
