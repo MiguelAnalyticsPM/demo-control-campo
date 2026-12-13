@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b8';
+var VERSION = '13-dic b9';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
