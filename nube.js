@@ -33,12 +33,18 @@ var Nube = (function () {
 
   /* ----- Sesión ----- */
   api.iniciar = function () { sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } }); api.sb = sb; };
+  function limite(p, ms, quien) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('Tardó demasiado (' + quien + ' · paso: ' + api.paso + ')')); }, ms); })]); }
+  api.paso = 'inicio';
   api.arrancar = async function () {
     api.iniciar();
     try {
-      var s = await sb.auth.getSession();
-      if (s.data && s.data.session) { await api.cargar(s.data.session.user); return; }
-    } catch (e) { ui.err = 'No se pudo conectar: ' + err(e); }
+      api.paso = 'sesión';
+      var s = await limite(sb.auth.getSession(), 8000, 'sesión');
+      if (s.data && s.data.session) { await limite(api.cargar(s.data.session.user), 20000, 'carga'); return; }
+    } catch (e) {
+      ui.err = 'No se pudo abrir tu sesión: ' + err(e) + '. Ingresa de nuevo.';
+      try { await sb.auth.signOut({ scope: 'local' }); } catch (x) {}
+    }
     S.user = null; render();
   };
   api.login = async function (email, pass) {
@@ -50,9 +56,11 @@ var Nube = (function () {
 
   /* ----- Cargar configuración, puntos y ruta ----- */
   api.cargar = async function (user) {
+    api.paso = 'perfil';
     var pf = await sb.from('perfiles').select('*').eq('id', user.id).single();
     if (pf.error) throw pf.error;
     me = pf.data; api.me = me; org = me.org_id; api.org = org;
+    api.paso = 'datos';
     var q = function (t) { return todas(function () { return sb.from(t).select('*').order('id'); }); };
     var R = await Promise.all([q('cuentas'), q('perfiles'), q('marcas'), q('objetivos'), q('datos_adicionales'), q('puntos'), q('ruta_puntos')]);
     var cuentas = R[0], perfiles = R[1], marcas = R[2], objs = R[3], extras = R[4], puntos = R[5], ruta = R[6];
@@ -83,6 +91,7 @@ var Nube = (function () {
     S.cola = (S.cola || []).filter(function (v) { return v.vid === me.id; });
     S.colaA = (S.colaA || []).filter(function (a) { return a.vid === me.id; });
     if (S.startedAt && fecha(S.startedAt) !== hoy()) { S.started = false; S.startedAt = null; }
+    api.paso = 'visitas';
     await api.refrescar(true);
     clearInterval(api.tmr);
     api.tmr = setInterval(function () { api.sincronizar(); if (me && me.rol === 'gerente') api.refrescar(); }, 60000);
