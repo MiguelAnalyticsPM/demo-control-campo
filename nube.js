@@ -252,8 +252,8 @@ var Nube = (function () {
   };
   async function subir(ruta, dataUrl) {
     var blob = await (await fetch(dataUrl)).blob();
-    var r = await sb.storage.from('fotos').upload(ruta, blob, { contentType: 'image/jpeg', upsert: true });
-    if (r.error) throw r.error;
+    var r = await sb.storage.from('fotos').upload(ruta, blob, { contentType: 'image/jpeg', upsert: false });
+    if (r.error && !/already exists|Duplicate|409/i.test((r.error.message || '') + (r.error.statusCode || ''))) throw r.error;
   }
   async function enviar(v) {
     var base = org + '/' + v.id + '/', n = 0, fotos = [], subidas = [];
