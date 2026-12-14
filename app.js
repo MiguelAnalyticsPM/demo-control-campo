@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b22';
+var VERSION = '13-dic b23';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -382,7 +382,7 @@ function fichaView() {
     tile('venta', ICO.venta, 'Venta', d.venta ? (d.venta === 'Sí' ? 'Con venta ✓' : 'Sin venta ✓') : 'Pendiente', !!d.venta) +
     '</div>';
   var cab = '<header class="h">' + (ui.sec ? '<button class="back" data-act="secback">← Volver al punto</button>' : '<button class="back" data-act="back">← Volver a la ruta</button>') + '<h2 style="font-size:19px">' + esc(p.name) + '</h2><span class="note">' + esc(p.addr) + ' · programada ' + p.hora + '</span><span class="note">' + esc(p.cadena) + ' · ' + esc(p.distrito) + ' (' + zonaTxt(p.zona) + ')</span></header>';
-  var modalS = ui.confSalida ? '<div class="lb" role="dialog" aria-modal="true"><div class="box" style="max-width:340px;width:100%"><h3 style="font-size:17px">¿Confirmas guardar esta visita?</h3><p style="margin:6px 0 14px" class="note">Se registrará tu salida de <b>' + esc(p.name) + '</b> y los datos se enviarán a la nube' + (CLOUD ? ' (si no hay señal, quedan guardados en tu celular y se envían después)' : '') + '. Después no podrás editarlos.</p><button class="btn" data-act="salidaok">Sí, guardar y enviar</button><button class="out" style="margin-top:8px;width:100%" data-act="salidano">Revisar de nuevo</button></div></div>' : '';
+  var modalS = ui.confSalida ? '<div class="lb" role="dialog" aria-modal="true"><div class="box" style="max-width:340px;width:100%"><h3 style="font-size:17px">¿Confirmas guardar esta visita?</h3><ul class="note" style="margin:8px 0 8px 18px;padding:0"><li>Check-in: ' + (d.checked ? (d.fuera ? 'fuera de rango' : 'en rango') : 'no hecho') + '</li><li>Fotos: ' + d.fotos.length + '</li><li>Marcas relevadas: ' + nok + ' de ' + nm.length + '</li>' + (xv ? '<li>Encuestas: ' + nxr + ' de ' + nxv.length + '</li>' : '') + '<li>Venta: ' + (d.venta === 'Sí' ? 'Sí' + (d.monto ? ', S/ ' + esc(String(d.monto)) : '') + (d.unid ? ', ' + esc(String(d.unid)) + ' unid.' : '') : (d.venta === 'No' ? 'No (' + esc(d.nv.concat(d.otro ? [d.otro] : []).join(', ')) + ')' : '—')) + '</li>' + ((d.comentario || '').trim() ? '<li>Comentario: ' + esc(d.comentario.trim()) + '</li>' : '') + '</ul><p style="margin:6px 0 14px" class="note">Se registrará tu salida de <b>' + esc(p.name) + '</b> y los datos se enviarán a la nube' + (CLOUD ? ' (si no hay señal, quedan guardados en tu celular y se envían después)' : '') + '. Después no podrás editarlos.</p><button class="btn" data-act="salidaok">Sí, guardar y enviar</button><button class="out" style="margin-top:8px;width:100%" data-act="salidano">Revisar de nuevo</button></div></div>' : '';
   var modal = modalS + (ui.salirConf ? '<div class="lb" role="dialog" aria-modal="true"><div class="box" style="max-width:340px;width:100%"><h3 style="font-size:17px">Estás en un punto de venta</h3><p style="margin:6px 0 14px" class="note">Ya ingresaste información en <b>' + esc(p.name) + '</b>. Si vuelves a la ruta sin registrar la salida, se perderá.</p><button class="btn" data-act="seguir">Seguir en el punto</button><button class="out" style="margin-top:8px;width:100%" data-act="descartar">Salir y descartar</button></div></div>' : '');
   var cuerpo;
   if (ui.sec === 'checkin') cuerpo = boxCheck;
@@ -391,6 +391,7 @@ function fichaView() {
   else if (ui.sec === 'enc') cuerpo = boxXv;
   else if (ui.sec === 'venta') cuerpo = boxVenta;
   else cuerpo = boxObj + tiles +
+    '<div class="field" style="margin-top:12px"><label for="cmt">Comentarios (opcional)</label><textarea id="cmt" class="txt" rows="3" maxlength="500" style="height:auto;padding:10px;text-transform:none;letter-spacing:0;font-weight:400" placeholder="Algo que el gerente deba saber de esta tienda">' + esc(d.comentario || '') + '</textarea></div>' +
     '<button class="btn" data-act="salida"' + (faltan.length ? ' disabled' : '') + '>Registrar salida</button>' +
     (faltan.length ? '<span class="note">Falta: ' + faltan.join(', ') + '.</span>' : '') + motivos;
   el(cab + '<main class="m"><div class="pad">' + cuerpo + '</div></main>' + modal);
@@ -570,6 +571,7 @@ function panelVisitas() {
       '<span class="note">' + esc(p.addr) + ' · ' + esc(v.vend) + ' · ' + hhmm(v.ts) + ' · ' + v.dur + ' min en tienda' + gpsTxt(v) + '</span>' +
       (v.venta === 'Sí' && (v.monto || v.unidades) ? '<div class="note" style="margin-top:6px">Venta: <b>' + (v.monto ? 'S/ ' + Number(v.monto).toFixed(2) : '—') + '</b> · <b>' + (v.unidades || '—') + '</b> unidades</div>' : '') +
       '<div class="scroll"><table><thead><tr><th>Marca</th><th>Exhibición</th><th>Stock</th><th>Precio</th></tr></thead><tbody>' + ms + '</tbody></table></div>' +
+      (v.comentario ? '<div class="note" style="margin-top:8px"><b>Comentario del vendedor</b><br>' + esc(v.comentario) + '</div>' : '') +
       (xsOf(v).length ? '<div class="note" style="margin-top:8px"><b>Datos adicionales</b><br>' + xsOf(v).join('<br>') + '</div>' : '') +
       '<div class="thumbs" style="margin-top:10px">' + (v.fotos.map(function (f, i) { return '<div class="th big">' + fotoTile(f, v.fotosFull && v.fotosFull[i]) + '</div>'; }).join('') || '<span class="note">Sin fotos.</span>') + '</div></div>';
   }
@@ -763,7 +765,7 @@ document.addEventListener('click', function (e) {
     ui.confSalida = false;
     var now = Date.now(), marcasV = {};
     Object.keys(d.marcas).forEach(function (k) { if (marcaOk(d, k)) { marcasV[k] = copia(d.marcas[k]); S.ult[ui.pdv] = S.ult[ui.pdv] || {}; S.ult[ui.pdv][k] = { expo: d.marcas[k].expo, quiebre: d.marcas[k].quiebre, precio: d.marcas[k].precio || (S.ult[ui.pdv][k] || ultimo(ui.pdv, k)).precio, ts: now }; } });
-    var vs0 = { id: CLOUD ? uuid() : 'v' + now, pdv: ui.pdv, vend: yo(), ts: now, dur: Math.max(1, Math.round((now - d.ts) / 60000)), venta: d.venta, nv: d.nv.slice(), otro: d.otro || '', monto: d.venta === 'Sí' ? (d.monto || '') : '', unidades: d.venta === 'Sí' ? (d.unid || '') : '', marcas: marcasV, fotos: d.fotos.slice(), bigs: (d.bigs || []).slice(), xbig: copia(d.xbig || {}), extra: copia(d.extra || {}), gps: d.gps || null, dist: d.dist, fuera: !!d.fuera, simulado: !!d.simulado }; S.visitas.push(vs0); if (CLOUD) Nube.encolar(vs0);
+    var vs0 = { id: CLOUD ? uuid() : 'v' + now, pdv: ui.pdv, vend: yo(), ts: now, dur: Math.max(1, Math.round((now - d.ts) / 60000)), venta: d.venta, nv: d.nv.slice(), otro: d.otro || '', comentario: (d.comentario || '').trim(), monto: d.venta === 'Sí' ? (d.monto || '') : '', unidades: d.venta === 'Sí' ? (d.unid || '') : '', marcas: marcasV, fotos: d.fotos.slice(), bigs: (d.bigs || []).slice(), xbig: copia(d.xbig || {}), extra: copia(d.extra || {}), gps: d.gps || null, dist: d.dist, fuera: !!d.fuera, simulado: !!d.simulado }; S.visitas.push(vs0); if (CLOUD) Nube.encolar(vs0);
     ui.resumen = { name: (pdvById(ui.pdv) || {}).name, entrada: d.ts, salida: now, dur: vs0.dur, dist: d.dist, fuera: !!d.fuera, simulado: !!d.simulado, fotos: d.fotos.length, marcas: Object.keys(marcasV).length, venta: d.venta, monto: vs0.monto, unid: vs0.unidades, sync: CLOUD ? 1 : 0 };
     S.hechas.push(ui.pdv); save(); ui.pdv = null; ui.draft = null; ui.sec = null;
   }
@@ -865,6 +867,7 @@ document.addEventListener('input', function (e) {
   var t = e.target, d = ui.draft;
   if (t.id === 'exq') { ui.q = t.value; var pos0 = t.selectionStart; render(); var q0 = document.getElementById('exq'); if (q0) { q0.focus(); try { q0.setSelectionRange(pos0, pos0); } catch (x) {} } return; }
   if (t.id === 'pmo') { if (ui.pm) ui.pm.o = t.value; return; }
+  if (t.id === 'cmt') { if (d) d.comentario = t.value; return; }
   if (t.id === 'xn') { ui.nx.n = t.value; return; }
   if (t.id === 'edn' && ui.ed) { ui.ed.n = t.value; return; }
   if (t.id === 'edc' && ui.ed) { ui.ed.cat = t.value; return; }
@@ -921,7 +924,7 @@ function exportar() {
   })]);
   hojas.push(['Visitas', vs.map(function (v) {
     var p = pdvById(v.pdv), ok = atendida(v);
-    return { 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Hora': hhmm(v.ts), 'Punto de venta': p.name, 'Dirección': p.addr, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Vendedor': v.vend, 'Estado': ok ? 'Atendida' : 'No visitado', 'Motivo de no visita': ok ? '' : v.motivo, 'Venta': ok ? v.venta : '', 'Monto vendido (S/)': ok && v.monto ? Number(v.monto) : '', 'Unidades vendidas': ok && v.unidades ? Number(v.unidades) : '', 'Motivos de no venta': ok ? v.nv.concat(v.otro ? ['Otro: ' + v.otro] : []).join('; ') : '', 'Minutos en tienda': ok ? v.dur : '', 'Distancia al punto (m)': v.gps ? v.dist : '', 'Check-in': v.gps ? (v.fuera ? 'Fuera de rango' : 'En rango') : (v.simulado ? 'Simulado' : ''), 'Ubicación (lat, lng)': v.gps ? v.gps.lat.toFixed(6) + ', ' + v.gps.lng.toFixed(6) : '', 'Fotos': v.fotos.length, 'Datos adicionales': xsTxt(v).join('; ') };
+    return { 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Hora': hhmm(v.ts), 'Punto de venta': p.name, 'Dirección': p.addr, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Vendedor': v.vend, 'Estado': ok ? 'Atendida' : 'No visitado', 'Motivo de no visita': ok ? '' : v.motivo, 'Venta': ok ? v.venta : '', 'Monto vendido (S/)': ok && v.monto ? Number(v.monto) : '', 'Unidades vendidas': ok && v.unidades ? Number(v.unidades) : '', 'Motivos de no venta': ok ? v.nv.concat(v.otro ? ['Otro: ' + v.otro] : []).join('; ') : '', 'Minutos en tienda': ok ? v.dur : '', 'Distancia al punto (m)': v.gps ? v.dist : '', 'Check-in': v.gps ? (v.fuera ? 'Fuera de rango' : 'En rango') : (v.simulado ? 'Simulado' : ''), 'Ubicación (lat, lng)': v.gps ? v.gps.lat.toFixed(6) + ', ' + v.gps.lng.toFixed(6) : '', 'Fotos': v.fotos.length, 'Datos adicionales': xsTxt(v).join('; '), 'Comentario': ok ? (v.comentario || '') : '' };
   })]);
   var mr = [];
   att.forEach(function (v) { var p = pdvById(v.pdv); kk(v).forEach(function (k) { var m = v.marcas[k]; mr.push({ 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Cuenta': cliDe(k), 'Punto de venta': p.name, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Vendedor': v.vend, 'Marca': k, 'Exhibición correcta': m.expo, 'Quiebre de stock': m.quiebre, 'Precio (S/)': m.precio ? Number(m.precio) : '', 'Datos adicionales': Object.keys(m.extra || {}).map(function (n) { return kn(n) + ': ' + (esFoto(m.extra[n]) ? '(foto)' : m.extra[n]); }).join('; ') }); }); });
