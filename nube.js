@@ -137,7 +137,7 @@ var Nube = (function () {
     cfg.extras.forEach(function (it) { known.datos_adicionales[it._id] = sig('datos_adicionales', it); });
     cfg.cuentas = {}; cuentas.forEach(function (c) { cfg.cuentas[c.nombre] = { hab: c.habilitada !== false, perm: Object.assign({ analitica: true, excel: true, fotos: true }, c.permisos || {}) }; });
     cfg.venta = {}; known.venta = {};
-    (R[7] || []).forEach(function (r) { var c = CU[r.cuenta_id]; if (c) { cfg.venta[c] = { motivos: r.motivos || [], monto: r.pedir_monto !== false, unid: r.pedir_unidades !== false }; known.venta[c] = JSON.stringify(cfg.venta[c]); } });
+    (R[7] || []).forEach(function (r) { var c = CU[r.cuenta_id]; if (c) { cfg.venta[c] = { motivos: r.motivos || [], monto: r.pedir_monto !== false, unid: r.pedir_unidades !== false, fotos: r.pedir_fotos !== false }; known.venta[c] = JSON.stringify(cfg.venta[c]); } });
     S.cfg = cfg; api.snap = snapshot();
     VENDS.length = 0;
     perfiles.filter(function (p) { return p.rol === 'vendedor'; }).forEach(function (p) { VENDS.push({ n: p.nombre, cli: CU[p.cuenta_id] || '', id: p.id }); });
@@ -391,7 +391,7 @@ var Nube = (function () {
       for (var vc of Object.keys(S.cfg.venta || {})) {
         var vs = JSON.stringify(S.cfg.venta[vc]);
         if (!CUID[vc] || known.venta[vc] === vs) continue;
-        var rv = await sb.from('config_venta').upsert({ org_id: org, cuenta_id: CUID[vc], motivos: S.cfg.venta[vc].motivos, pedir_monto: !!S.cfg.venta[vc].monto, pedir_unidades: !!S.cfg.venta[vc].unid }, { onConflict: 'cuenta_id' });
+        var rv = await sb.from('config_venta').upsert({ org_id: org, cuenta_id: CUID[vc], motivos: S.cfg.venta[vc].motivos, pedir_monto: !!S.cfg.venta[vc].monto, pedir_unidades: !!S.cfg.venta[vc].unid, pedir_fotos: S.cfg.venta[vc].fotos !== false }, { onConflict: 'cuenta_id' });
         if (rv.error) throw rv.error;
         known.venta[vc] = vs;
       }

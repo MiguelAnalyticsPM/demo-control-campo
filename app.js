@@ -72,13 +72,13 @@ var TIPOS = ['Sí/No', 'Número', 'Texto corto', 'Elegir una opción', 'Foto'];
 function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objetivos : S.cfg.extras); }
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
-function vcfg(c) { var v = ((S.cfg || {}).venta || {})[c] || {}; return { motivos: (v.motivos && v.motivos.length ? v.motivos : NOVENTA.slice(0, -1)), monto: v.monto !== false, unid: v.unid !== false }; }
+function vcfg(c) { var v = ((S.cfg || {}).venta || {})[c] || {}; return { motivos: (v.motivos && v.motivos.length ? v.motivos : NOVENTA.slice(0, -1)), monto: v.monto !== false, unid: v.unid !== false, fotos: v.fotos !== false }; }
 var PERM0 = { analitica: true, excel: true, fotos: true };
 function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab: x.hab !== false, perm: Object.assign({}, PERM0, x.perm || {}) }; }
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b26';
+var VERSION = '13-dic b27';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -386,7 +386,7 @@ function fichaView() {
   };
   var tiles = '<div class="tiles">' +
     tile('checkin', ICO.checkin, 'Check-in', d.checked ? (d.fuera ? 'Fuera de rango' : 'Hecho ✓') : 'Pendiente', d.checked) +
-    tile('fotos', ICO.fotos, 'Foto de visita', nfs ? (xvF.length ? nfx + ' de ' + xvF.length + ' solicitadas' + (d.fotos.length ? ' + ' + d.fotos.length + ' libres' : '') : d.fotos.length + (d.fotos.length === 1 ? ' foto ✓' : ' fotos ✓')) : (xvF.length ? '0 de ' + xvF.length + ' solicitadas' : 'Opcional'), nfs > 0) +
+    (VC.fotos || xvF.length ? tile('fotos', ICO.fotos, 'Foto de visita', nfs ? (xvF.length ? nfx + ' de ' + xvF.length + ' solicitadas' + (d.fotos.length ? ' + ' + d.fotos.length + ' libres' : '') : d.fotos.length + (d.fotos.length === 1 ? ' foto ✓' : ' fotos ✓')) : (xvF.length ? '0 de ' + xvF.length + ' solicitadas' : 'Opcional'), nfs > 0) : '') +
     tile('rele', ICO.rele, 'Relevamiento', nm.length ? nok + ' de ' + nm.length + ' marcas' + (nok ? ' ✓' : '') : 'Sin marcas', nok > 0) +
     (xv ? tile('enc', ICO.enc, 'Encuestas', nxr + ' de ' + nxv.length + ' respondidas', nxr > 0) : '') +
     tile('venta', ICO.venta, 'Venta', d.venta ? (d.venta === 'Sí' ? 'Con venta ✓' : 'Sin venta ✓') : 'Pendiente', !!d.venta) +
@@ -645,13 +645,14 @@ function objBox() {
 
 function ventaBox() {
   var cs = cliSel() ? [cliSel()] : S.cfg.clientes;
-  return '<div class="box"><span class="lbl">Venta: motivos de no venta y datos a pedir</span>' + cs.map(function (c) {
+  return '<div class="box"><span class="lbl">Venta y fotos: lo que se pide al vendedor</span>' + cs.map(function (c) {
     var ci = S.cfg.clientes.indexOf(c), v = vcfg(c);
     return (cs.length > 1 ? '<div class="note" style="margin-top:8px"><b>' + esc(c) + '</b></div>' : '') +
       '<span class="note" style="display:block;margin:6px 0">Motivos de no venta (uno por línea). "Otro motivo" siempre se agrega solo.</span>' +
       '<textarea id="vtxt_' + ci + '" class="txt" rows="' + Math.max(4, v.motivos.length + 1) + '" style="height:auto;padding:10px;text-transform:none;letter-spacing:0;font-weight:400">' + esc(v.motivos.join('\n')) + '</textarea>' +
       '<label class="note" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="vmon_' + ci + '"' + (v.monto ? ' checked' : '') + '> Pedir monto vendido (S/)</label>' +
       '<label class="note" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="vuni_' + ci + '"' + (v.unid ? ' checked' : '') + '> Pedir unidades vendidas</label>' +
+      '<label class="note" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="vfot_' + ci + '"' + (v.fotos ? ' checked' : '') + '> Los vendedores toman fotos de la visita</label>' +
       '<button class="btn g" style="width:auto;padding:0 14px" data-act="ventasave" data-c="' + esc(c) + '">Guardar venta</button>';
   }).join('') + '</div>';
 }
@@ -872,7 +873,7 @@ document.addEventListener('click', function (e) {
     mot = mot.filter(function (z, i) { return mot.indexOf(z) === i; });
     if (!mot.length) { toast('Escribe al menos un motivo'); return; }
     S.cfg.venta = S.cfg.venta || {};
-    S.cfg.venta[cv] = { motivos: mot, monto: !!document.getElementById('vmon_' + vi).checked, unid: !!document.getElementById('vuni_' + vi).checked };
+    S.cfg.venta[cv] = { motivos: mot, monto: !!document.getElementById('vmon_' + vi).checked, unid: !!document.getElementById('vuni_' + vi).checked, fotos: !!document.getElementById('vfot_' + vi).checked };
     save(); toast('Venta guardada');
   }
   else if (a === 'objex') ui.objOpen = ui.objOpen === b.dataset.c ? null : b.dataset.c;
