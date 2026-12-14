@@ -78,7 +78,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b33';
+var VERSION = '13-dic b34';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -254,7 +254,7 @@ function pctTxt(a, b) { var p = pct(a, b); return p === null ? '—' : p + '%'; 
 /* ---------- Pantallas ---------- */
 function loginView() {
   el('<form class="login" id="f" autocomplete="off">' +
-    '<div class="logo"><i></i>Rutacheck</div>' +
+    '<div class="logo"><svg width="38" height="38" viewBox="0 0 512 512" aria-hidden="true" style="vertical-align:-10px;margin-right:10px"><rect width="512" height="512" rx="110" fill="#0E7490"/><text x="256" y="350" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="300" font-weight="700" fill="#fff">R</text><circle cx="372" cy="372" r="74" fill="#166534" stroke="#fff" stroke-width="14"/><path d="M338 372l26 26 46-52" fill="none" stroke="#fff" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/></svg>Ruta<span style="color:var(--acc)">check</span></div>' +
     '<div><h1 style="font-size:24px">Ingresa a tu cuenta</h1><p class="note" style="margin:4px 0 0">Control de equipos en campo</p></div>' +
     '<div class="field"><label for="e">Correo</label><input id="e" type="email" inputmode="email" autocapitalize="none" required></div>' +
     '<div class="field"><label for="p">Clave</label><input id="p" type="password" required></div>' +
