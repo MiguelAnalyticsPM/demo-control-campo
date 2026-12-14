@@ -73,12 +73,12 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 function vcfg(c) { var v = ((S.cfg || {}).venta || {})[c] || {}; return { motivos: (v.motivos && v.motivos.length ? v.motivos : NOVENTA.slice(0, -1)), monto: v.monto !== false, unid: v.unid !== false, fotos: v.fotos !== false }; }
-var PERM0 = { analitica: true, excel: true, fotos: true };
+var PERM0 = { analitica: true, gps: true };
 function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab: x.hab !== false, perm: Object.assign({}, PERM0, x.perm || {}) }; }
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
-function perm(k) { var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
+function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b27';
+var VERSION = '13-dic b28';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -332,9 +332,11 @@ function fichaView() {
     }).join('') + '</div>';
   };
   var checkin;
+  var sinGps = !cInfo(miCli()).perm.gps;
   if (d.checked) checkin = d.simulado
-    ? '<span class="good">Ubicación simulada</span><br><span class="note">' + hhmm(d.ts) + '. No es el GPS real: úsalo solo si el navegador no deja leer la ubicación.</span>'
+    ? (sinGps ? '<span class="good">Llegada registrada</span><br><span class="note">' + hhmm(d.ts) + '. Tu cuenta no usa GPS.</span>' : '<span class="good">Ubicación simulada</span><br><span class="note">' + hhmm(d.ts) + '. No es el GPS real: úsalo solo si el navegador no deja leer la ubicación.</span>')
     : '<span class="' + (d.fuera ? 'err' : 'good') + '">' + (d.fuera ? 'Fuera del radio: a ' + d.dist + ' m del punto' : 'Ubicación verificada · a ' + d.dist + ' m del punto') + '</span><br><span class="note">' + hhmm(d.ts) + ' · precisión ±' + d.gps.acc + ' m' + (d.refNueva ? '. Este punto aún no tenía ubicación: se guardó esta como referencia.' : '') + '</span>';
+  else if (sinGps) checkin = '<span class="note">Tu cuenta no usa GPS: marca tu llegada.</span><button class="btn" data-act="simcheck" style="margin-top:8px">Marcar llegada</button>';
   else if (ui.gpsBusy) checkin = '<span class="note">Buscando tu ubicación… acepta el permiso si el navegador lo pide.</span>';
   else checkin = '<span class="note">Verifica que estás en el punto de venta (radio de 100 m).</span>' + (ui.gpsErr ? '<span class="err" role="alert" style="display:block">' + esc(ui.gpsErr) + '</span>' : '') +
     '<button class="btn" data-act="checkin" style="margin-top:8px">' + (ui.gpsErr ? 'Reintentar check-in' : 'Hacer check-in con GPS') + '</button>' +
@@ -703,9 +705,9 @@ function duenoOrgs() {
   return [{ id: 'local', nombre: 'Empresa demo', cuentas: S.cfg.clientes.map(function (c) { var i = cInfo(c); return { id: c, n: c, hab: i.hab, perm: i.perm }; }) }];
 }
 function duenoView(u) {
-  var PL = [['analitica', 'Analítica'], ['excel', 'Excel'], ['fotos', 'Fotos']];
+  var PL = [['analitica', 'Analítica'], ['gps', 'GPS en check-in']];
   var orgs = duenoOrgs().map(function (o, oi) {
-    return '<div class="box"><span class="lbl">' + esc(o.nombre) + '</span>' + (o.cuentas.map(function (c) {
+    return '<div class="box"><span class="lbl">Empresa cliente</span><h3 style="font-size:18px;margin:2px 0">' + esc(o.nombre) + '</h3><span class="note" style="display:block;margin-bottom:6px">Cuentas que lleva (cada cuenta es una marca o laboratorio que atiende)</span>' + (o.cuentas.map(function (c) {
       return '<div class="item"><div class="row"><b>' + esc(c.n) + '</b><button class="out" data-act="dhab" data-o="' + oi + '" data-id="' + esc(c.id) + '">' + (c.hab ? 'Habilitada ✓ · Pausar' : 'Pausada · Habilitar') + '</button></div>' +
         '<div class="note" style="margin-top:6px">' + PL.map(function (p) { return '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:14px"><input type="checkbox" data-act="dperm" data-o="' + oi + '" data-id="' + esc(c.id) + '" data-k="' + p[0] + '"' + (c.perm[p[0]] ? ' checked' : '') + '> ' + p[1] + '</label>'; }).join('') + '</div></div>';
     }).join('') || '<span class="note">Sin cuentas.</span>') +
