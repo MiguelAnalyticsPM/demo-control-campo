@@ -78,7 +78,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b30';
+var VERSION = '13-dic b31';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -620,6 +620,15 @@ function panelRuta() {
     '<div class="box"><div id="mapa" style="height:340px;border-radius:8px;background:#e2e8f0"></div>' + (con.length ? '' : '<span class="note" style="display:block;margin-top:8px">No hay ubicaciones para este vendedor y día.</span>') + '</div>' +
     (pts.length ? '<div class="box"><span class="lbl">Orden de visitas</span><div class="scroll"><table class="vtab"><thead><tr><th>#</th><th>Hora</th><th>Tienda</th><th>Resultado</th></tr></thead><tbody>' + lista + '</tbody></table></div></div>' : '');
 }
+function popRuta(x, i) {
+  var v = x.v, p = x.p, qs = kk(v).filter(function (k) { return v.marcas[k].quiebre === 'Sí'; });
+  var venta = v.venta === 'Sí' ? '<b style="color:#166534">Con venta</b>' + (v.monto ? ' · S/ ' + Number(v.monto).toFixed(2) : '') + (v.unidades ? ' · ' + esc(String(v.unidades)) + ' unid.' : '') : '<b style="color:#92400E">Sin venta</b>' + (v.nv && v.nv.length ? ' (' + esc(v.nv.concat(v.otro ? [v.otro] : []).join(', ')) + ')' : '');
+  return '<div style="font-size:13px;line-height:1.5"><b>' + (i + 1) + '. ' + esc(p.name || '') + '</b><br>' + esc(p.addr || '') + '<br>' + esc(p.distrito || '') + ' · ' + esc(zonaTxt(p.zona)) + ' · ' + esc(p.cadena || '') + '<hr style="margin:6px 0;border:0;border-top:1px solid #e2e8f0">' +
+    'Entrada ' + hhmm(v.ts - (v.dur || 0) * 60000) + ' · salida ' + hhmm(v.ts) + ' (' + (v.dur || 0) + ' min)<br>' + venta + '<br>' +
+    'Marcas relevadas: ' + kk(v).length + (qs.length ? ' · <b style="color:#B91C1C">quiebre: ' + esc(qs.join(', ')) + '</b>' : '') + '<br>' +
+    'Fotos: ' + (v.fotos ? v.fotos.length : 0) + '<br>' + (v.gps ? (v.fuera ? '<b style="color:#B91C1C">Check-in fuera de rango</b> (a ' + v.dist + ' m)' : 'Check-in en rango (a ' + v.dist + ' m)') : 'Sin check-in GPS') +
+    (v.comentario ? '<br><i>' + esc(v.comentario) + '</i>' : '') + '</div>';
+}
 var MAPA = null;
 function dibujarMapa() {
   var el0 = document.getElementById('mapa'); if (!el0) { MAPA = null; return; }
@@ -634,7 +643,7 @@ function dibujarMapa() {
   con.forEach(function (x, i) {
     var col = x.v.fuera ? '#B91C1C' : (x.v.venta === 'Sí' ? '#166534' : '#92400E');
     L.marker(ll[i], { icon: L.divIcon({ className: '', html: '<div style="background:' + col + ';color:#fff;width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font:600 13px sans-serif">' + (i + 1) + '</div>', iconSize: [26, 26], iconAnchor: [13, 13] }) })
-      .addTo(MAPA).bindPopup('<b>' + (i + 1) + '. ' + esc(x.p.name || '') + '</b><br>' + hhmm(x.v.ts) + ' · ' + (x.v.venta === 'Sí' ? 'Con venta' : 'Sin venta') + (x.v.fuera ? ' · fuera de rango' : ''));
+      .addTo(MAPA).bindPopup(popRuta(x, i), { maxWidth: 260 });
   });
   if (ll.length > 1) MAPA.fitBounds(L.latLngBounds(ll), { padding: [30, 30], maxZoom: 16 }); else MAPA.setView(ll[0], 16);
 }
