@@ -168,3 +168,4 @@ table.vtab.sub{font-size:12px}
 @media (max-width:700px){.box .scroll{margin:0}table.vtab th:first-child,table.vtab td:first-child{padding-left:6px}table.vtab th:last-child,table.vtab td:last-child{padding-right:6px}}
 .tile.falta{border-color:#B91C1C;background:#FEF2F2}.tile.falta span{color:#B91C1C;font-weight:600}
 .alerta-falta{margin:8px 0;padding:10px 12px;border:1px solid #B91C1C;background:#FEF2F2;color:#991B1B;border-radius:8px;font-size:14px}
+@media print{header.h,.gtabs,.noprint,#toast{display:none!important}body{background:#fff}.app,.app.wide{max-width:none}.rep.box{border:0;padding:0}@page{margin:14mm}}

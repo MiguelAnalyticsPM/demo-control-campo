@@ -78,7 +78,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b35';
+var VERSION = '13-dic b36';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -590,6 +590,55 @@ function panelVisitas() {
   return filtros(true) + '<div class="box"><span class="lbl">Resumen por vendedor · ' + vs.length + ' visita(s)</span><div class="note" style="margin-bottom:6px">Toca el nombre de un vendedor para ver todas sus tiendas, fila por fila.</div>' + rows + '</div>' + det;
 }
 
+var LOGO_SVG = '<svg width="34" height="34" viewBox="0 0 512 512" aria-hidden="true" style="vertical-align:-9px;margin-right:8px"><rect width="512" height="512" rx="110" fill="#0E7490"/><text x="256" y="350" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="300" font-weight="700" fill="#fff">R</text><circle cx="372" cy="372" r="74" fill="#166534" stroke="#fff" stroke-width="14"/><path d="M338 372l26 26 46-52" fill="none" stroke="#fff" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function datosCierre(dia) {
+  var nombres = vendsF().map(function (v) { return v.n; });
+  var vs = visitasTodas().filter(function (v) { return dkey(v.ts) === dia && nombres.indexOf(v.vend) >= 0; });
+  var filas = nombres.map(function (nm) {
+    var mine = vs.filter(function (v) { return v.vend === nm; }), at = mine.filter(atendida), no = mine.length - at.length;
+    var plan = Math.max(TODOS.filter(function (p) { return p.v === nm; }).length, mine.length);
+    var cv = at.filter(function (v) { return v.venta === 'Sí'; });
+    var monto = cv.reduce(function (s, v) { return s + (Number(v.monto) || 0); }, 0), unid = cv.reduce(function (s, v) { return s + (Number(v.unidades) || 0); }, 0);
+    var q = at.filter(function (v) { return kk(v).some(function (k) { return v.marcas[k].quiebre === 'Sí'; }); }).length;
+    var fu = at.filter(function (v) { return v.fuera; }).length, dur = at.length ? Math.round(at.reduce(function (s, v) { return s + (v.dur || 0); }, 0) / at.length) : 0;
+    return { n: nm, plan: plan, at: at.length, no: no, cv: cv.length, monto: monto, unid: unid, q: q, fu: fu, dur: dur };
+  });
+  var T = filas.reduce(function (t, r) { ['plan', 'at', 'no', 'cv', 'monto', 'unid', 'q', 'fu'].forEach(function (k) { t[k] += r[k]; }); t.durS += r.dur * r.at; return t; }, { plan: 0, at: 0, no: 0, cv: 0, monto: 0, unid: 0, q: 0, fu: 0, durS: 0 });
+  T.dur = T.at ? Math.round(T.durS / T.at) : 0;
+  var motivos = {}; vs.filter(function (v) { return !atendida(v); }).forEach(function (v) { motivos[v.motivo] = (motivos[v.motivo] || 0) + 1; });
+  var rev = []; vs.slice().sort(function (x, y) { return y.ts - x.ts; }).forEach(function (v) { var e = visExc(v); if (e.length) rev.push({ vend: v.vend, tienda: (pdvById(v.pdv) || {}).name || '', det: e.join(' · '), hora: hhmm(v.ts) }); });
+  return { filas: filas, T: T, motivos: motivos, rev: rev };
+}
+function guardarArchivo(data, fname) {
+  if (DL.mode === 'art') DL.api.save({ filename: fname, data: data }).then(function () { toast('Archivo guardado: ' + fname); }, function () { toast('No se pudo guardar el archivo'); });
+  else { var a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); toast('Archivo descargado: ' + fname); }
+}
+function excelCierre() {
+  var dia = ui.rpd || hoy(), D = datosCierre(dia);
+  var hoja1 = D.filas.map(function (r) { return { 'Vendedor': r.n, 'Planificadas': r.plan, 'Visitadas': r.at, 'Cobertura': r.plan ? Math.round(r.at * 100 / r.plan) + '%' : '', 'Con venta': r.cv, 'Monto (S/)': r.monto, 'Unidades': r.unid, 'No visitados': r.no, 'Con quiebre': r.q, 'Check-in fuera de rango': r.fu, 'Min. promedio en tienda': r.dur }; });
+  var hoja2 = D.rev.map(function (r) { return { 'Hora': r.hora, 'Vendedor': r.vend, 'Tienda': r.tienda, 'Detalle': r.det }; });
+  var hoja3 = Object.keys(D.motivos).map(function (m) { return { 'Motivo de no visita': m, 'Cantidad': D.motivos[m] }; });
+  if (typeof XLSX === 'undefined') { toast('No se cargó el generador de Excel. Revisa tu conexión y recarga.'); return; }
+  var wb = XLSX.utils.book_new();
+  [['Por vendedor', hoja1], ['Para revisar', hoja2], ['No visitados', hoja3]].forEach(function (h) { XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(h[1].length ? h[1] : [{ 'Sin datos': '' }]), h[0]); });
+  guardarArchivo(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'rutacheck-cierre-' + dia + '.xlsx');
+}
+function panelReportes() {
+  var dia = ui.rpd || hoy(), D = datosCierre(dia), T = D.T;
+  var cob = T.plan ? Math.round(T.at * 100 / T.plan) : 0, pv = T.at ? Math.round(T.cv * 100 / T.at) : 0;
+  var kp = [['Cobertura', cob + '%', T.at + ' de ' + T.plan + ' planificadas'], ['Con venta', pv + '%', T.cv + ' de ' + T.at + ' visitas'], ['Monto vendido', 'S/ ' + T.monto.toLocaleString('es-PE', { maximumFractionDigits: 2 }), T.unid + ' unidades'], ['No visitados', String(T.no), 'ver motivos abajo'], ['Quiebres', String(T.q), 'tiendas con quiebre'], ['Fuera de rango', String(T.fu), 'check-ins a más de 100 m']];
+  var kH = kp.map(function (k) { return '<div><span class="note">' + k[0] + '</span><span class="v">' + k[1] + '</span><span class="note">' + k[2] + '</span></div>'; }).join('');
+  var fH = D.filas.map(function (r) { return '<tr><td><b>' + esc(r.n) + '</b></td><td class="num">' + r.at + '/' + r.plan + '</td><td class="num">' + (r.plan ? Math.round(r.at * 100 / r.plan) + '%' : '—') + '</td><td class="num">' + r.cv + '</td><td class="num">' + (r.monto ? 'S/ ' + r.monto.toFixed(0) : '—') + '</td><td class="num">' + r.no + '</td><td class="num">' + r.q + '</td></tr>'; }).join('');
+  var mK = Object.keys(D.motivos), mH = mK.length ? mK.map(function (m) { return '<li>' + esc(m) + ': <b>' + D.motivos[m] + '</b></li>'; }).join('') : '<li class="note">Sin no visitados.</li>';
+  var rH = D.rev.length ? D.rev.slice(0, 5).map(function (r) { return '<li><b>' + esc(r.vend) + ' · ' + esc(r.tienda) + '</b> (' + r.hora + '): ' + esc(r.det) + '</li>'; }).join('') + (D.rev.length > 5 ? '<li class="note">y ' + (D.rev.length - 5) + ' más, en el Excel.</li>' : '') : '<li class="note">Nada que revisar.</li>';
+  return '<div class="box noprint"><div class="filters"><label class="fsel"><span>Reporte</span><select disabled><option>Cierre del día</option></select></label><label class="fsel"><span>Día</span><input type="date" data-rv="rpd" value="' + esc(dia) + '" max="' + hoy() + '"></label></div>' +
+    '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn g" style="width:auto;padding:0 14px" data-act="rpdf">Descargar PDF</button><button class="out" data-act="rxls">Descargar Excel</button></div><span class="note" style="display:block;margin-top:6px">PDF: en la ventana que se abre elige "Guardar como PDF" (en iPhone: Compartir → Guardar en Archivos). Próximamente: los reportes semanal y por zona.</span></div>' +
+    '<div class="box rep"><div class="rep-h">' + LOGO_SVG + '<b style="font-size:20px">Ruta<span style="color:var(--acc)">check</span></b><span class="note" style="display:block;margin-top:6px">Cierre del día · ' + new Date(dia + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + esc(ui.cliente === '*' || !ui.cliente ? 'Todas las cuentas' : ui.cliente) + '</span></div>' +
+    '<div class="kpis">' + kH + '</div>' +
+    '<span class="lbl" style="margin-top:14px">Por vendedor</span><div class="scroll"><table class="vtab"><thead><tr><th>Vendedor</th><th>Visitas</th><th>Cob.</th><th>Venta</th><th>Monto</th><th>No vis.</th><th>Quieb.</th></tr></thead><tbody>' + fH + '</tbody></table></div>' +
+    '<span class="lbl" style="margin-top:14px">No visitados por motivo</span><ul style="margin:6px 0 0 18px;padding:0">' + mH + '</ul>' +
+    '<span class="lbl" style="margin-top:14px">Para revisar hoy</span><ul style="margin:6px 0 0 18px;padding:0">' + rH + '</ul></div>';
+}
 function ptsRuta(vend, dia) {
   return visitasTodas().filter(function (v) { return v.vend === vend && dkey(v.ts) === dia && atendida(v); }).sort(function (x, y) { return x.ts - y.ts; }).map(function (v) {
     var g = v.gps || S.geo[v.pdv] || null;
@@ -748,9 +797,9 @@ function clienteView(u) {
 }
 function gerenteView(u) {
   if (!ui.cliente) return clienteView(u);
-  var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas'], ['ruta', 'Ruta']].concat(perm('fotos') ? [['fotos', 'Fotos']] : [], [['form', 'Formularios']]);
+  var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas'], ['ruta', 'Ruta'], ['reportes', 'Reportes']].concat(perm('fotos') ? [['fotos', 'Fotos']] : [], [['form', 'Formularios']]);
   if (ui.gtab === 'fotos' && !perm('fotos')) ui.gtab = 'resumen';
-  var body = ui.gtab === 'ruta' ? panelRuta() : ui.gtab === 'visitas' ? panelVisitas() : (ui.gtab === 'fotos' ? panelFotos() : (ui.gtab === 'form' ? panelForm() : panelResumen()));
+  var body = ui.gtab === 'reportes' ? panelReportes() : ui.gtab === 'ruta' ? panelRuta() : ui.gtab === 'visitas' ? panelVisitas() : (ui.gtab === 'fotos' ? panelFotos() : (ui.gtab === 'form' ? panelForm() : panelResumen()));
   el('<header class="h"><div class="row"><b>Panel del gerente</b><span class="acts">' + (CLOUD ? '<button class="out" data-act="refrescar">Actualizar</button>' : '') + (DL.mode && perm('excel') ? '<button class="btn g" data-act="exportar" style="width:auto;height:38px;padding:0 14px">Exportar a Excel</button>' : '') + '<button class="out" data-act="salir">Cerrar sesión</button></span></div>' +
     '<span class="note">' + u.name + ' · ' + new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · ' + (CLOUD ? 'datos en la nube, se actualizan solos cada minuto' : 'datos de ejemplo + lo que registre Ana P.') + '. El Excel respeta los filtros activos.</span><div class="row"><span class="note">Cuenta: <b>' + esc(ui.cliente === '*' ? 'Todas las cuentas' : ui.cliente) + '</b></span><button class="out" data-act="cambiarcli">Cambiar de cuenta</button></div></header>' +
     '<nav class="gtabs" aria-label="Secciones del panel">' + tabs.map(function (t) { return '<button data-gtab="' + t[0] + '"' + (ui.gtab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav>' +
@@ -912,6 +961,8 @@ document.addEventListener('click', function (e) {
     if (E.t === 'm') it2.cat = (E.cat || '').trim();
     it2.n = nn; ui.ed = null; save(); toast('Cambios guardados');
   }
+  else if (a === 'rpdf') { window.print(); return; }
+  else if (a === 'rxls') { excelCierre(); return; }
   else if (a === 'dhab' || a === 'dperm' || a === 'dadd') {
     var oo = duenoOrgs()[+b.dataset.o];
     if (a === 'dadd') {
