@@ -48,7 +48,7 @@ var Nube = (function () {
   }
   function esData(x) { return typeof x === 'string' && x.indexOf('data:image') === 0; }
   function sig(tabla, it) { var o = { n: it.n, e: it.excepto || [] }; if (tabla === 'marcas') o.c = it.cat || ''; if (tabla === 'datos_adicionales') { o.t = it.tipo; o.a = it.alcance; o.o = it.opciones || []; o.f = !!it.foto; o.b = !!it.obligatorio; } return JSON.stringify(o); }
-  function snapshot() { return JSON.stringify({ c: S.cfg.clientes, m: S.cfg.marcas, o: S.cfg.objetivos, x: S.cfg.extras }); }
+  function snapshot() { return JSON.stringify({ c: S.cfg.clientes, m: S.cfg.marcas, o: S.cfg.objetivos, x: S.cfg.extras, v: S.cfg.venta || {} }); }
 
   /* ----- Sesión ----- */
   api.iniciar = function () { sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } }); api.sb = sb; };
@@ -115,7 +115,7 @@ var Nube = (function () {
     me = pf.data; api.me = me; org = me.org_id; api.org = org;
     api.paso = 'datos';
     var q = function (t) { return todas(function () { return sb.from(t).select('*').order('id'); }); };
-    var R = await Promise.all([q('cuentas'), q('perfiles'), q('marcas'), q('objetivos'), q('datos_adicionales'), q('puntos'), q('ruta_puntos')]);
+    var R = await Promise.all([q('cuentas'), q('perfiles'), q('marcas'), q('objetivos'), q('datos_adicionales'), q('puntos'), q('ruta_puntos'), q('config_venta').catch(function () { return []; })]);
     var cuentas = R[0], perfiles = R[1], marcas = R[2], objs = R[3], extras = R[4], puntos = R[5], ruta = R[6];
     CU = {}; CUID = {}; PN = {};
     cuentas.forEach(function (c) { CU[c.id] = c.nombre; CUID[c.nombre] = c.id; });
@@ -128,6 +128,8 @@ var Nube = (function () {
     cfg.objetivos.forEach(function (it) { known.objetivos[it._id] = sig('objetivos', it); });
     extras.forEach(function (x) { cfg.extras.push({ _id: x.id, n: x.nombre, cliente: CU[x.cuenta_id], tipo: x.tipo, alcance: x.alcance, opciones: x.opciones || [], foto: !!x.con_foto, obligatorio: !!x.obligatorio, excepto: x.excepto || [] }); });
     cfg.extras.forEach(function (it) { known.datos_adicionales[it._id] = sig('datos_adicionales', it); });
+    cfg.venta = {}; known.venta = {};
+    (R[7] || []).forEach(function (r) { var c = CU[r.cuenta_id]; if (c) { cfg.venta[c] = { motivos: r.motivos || [], monto: r.pedir_monto !== false, unid: r.pedir_unidades !== false }; known.venta[c] = JSON.stringify(cfg.venta[c]); } });
     S.cfg = cfg; api.snap = snapshot();
     VENDS.length = 0;
     perfiles.filter(function (p) { return p.rol === 'vendedor'; }).forEach(function (p) { VENDS.push({ n: p.nombre, cli: CU[p.cuenta_id] || '', id: p.id }); });
@@ -367,6 +369,13 @@ var Nube = (function () {
           if (r4.error) { var e2 = new Error(r4.error.code === '23503' ? 'No se puede quitar: ya tiene visitas registradas' : r4.error.message); e2.recargar = true; throw e2; }
           delete known[tabla][kid];
         }
+      }
+      for (var vc of Object.keys(S.cfg.venta || {})) {
+        var vs = JSON.stringify(S.cfg.venta[vc]);
+        if (!CUID[vc] || known.venta[vc] === vs) continue;
+        var rv = await sb.from('config_venta').upsert({ org_id: org, cuenta_id: CUID[vc], motivos: S.cfg.venta[vc].motivos, pedir_monto: !!S.cfg.venta[vc].monto, pedir_unidades: !!S.cfg.venta[vc].unid }, { onConflict: 'cuenta_id' });
+        if (rv.error) throw rv.error;
+        known.venta[vc] = vs;
       }
       api.snap = snapshot();
     } catch (e) {

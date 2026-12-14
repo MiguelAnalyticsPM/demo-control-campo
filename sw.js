@@ -1,5 +1,5 @@
 /* Service worker: deja abrir la app sin señal. Los datos del usuario NO se guardan aquí (van a Supabase o a la cola del celular). */
-var V = 'campo-b24';
+var V = 'campo-b25';
 var SHELL = ['./', 'index.html', 'app.js', 'nube.js', 'config.js', 'styles.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 var LIBS = ['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'];
 self.addEventListener('install', function (e) {
