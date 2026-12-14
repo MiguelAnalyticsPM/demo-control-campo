@@ -78,7 +78,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b29';
+var VERSION = '13-dic b30';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -590,6 +590,55 @@ function panelVisitas() {
   return filtros(true) + '<div class="box"><span class="lbl">Resumen por vendedor · ' + vs.length + ' visita(s)</span><div class="note" style="margin-bottom:6px">Toca el nombre de un vendedor para ver todas sus tiendas, fila por fila.</div>' + rows + '</div>' + det;
 }
 
+function ptsRuta(vend, dia) {
+  return visitasTodas().filter(function (v) { return v.vend === vend && dkey(v.ts) === dia && atendida(v); }).sort(function (x, y) { return x.ts - y.ts; }).map(function (v) {
+    var g = v.gps || S.geo[v.pdv] || null;
+    return { v: v, p: pdvById(v.pdv) || {}, g: g ? { lat: g.lat, lng: g.lng } : null };
+  });
+}
+function kmEntre(pts) {
+  var km = 0, R = 6371;
+  for (var i = 1; i < pts.length; i++) {
+    var a1 = pts[i - 1].g, b1 = pts[i].g, dLat = (b1.lat - a1.lat) * Math.PI / 180, dLng = (b1.lng - a1.lng) * Math.PI / 180;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a1.lat * Math.PI / 180) * Math.cos(b1.lat * Math.PI / 180) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    km += 2 * R * Math.asin(Math.sqrt(h));
+  }
+  return km;
+}
+function panelRuta() {
+  var vl = VENDS.filter(function (v) { return !ui.cliente || ui.cliente === '*' || v.cli === ui.cliente; }).map(function (v) { return v.n; });
+  if (!ui.rv || vl.indexOf(ui.rv) < 0) ui.rv = vl[0] || '';
+  if (!ui.rd) ui.rd = hoy();
+  var pts = ui.rv ? ptsRuta(ui.rv, ui.rd) : [], con = pts.filter(function (x) { return x.g; });
+  var lista = pts.map(function (x, i) {
+    var res = x.v.venta === 'Sí' ? '<span class="st ok">Con venta</span>' : '<span class="st w">Sin venta</span>';
+    return '<tr class="clic" data-act="sel" data-id="' + x.v.id + '"><td class="num">' + (i + 1) + '</td><td>' + hhmm(x.v.ts) + '</td><td><b>' + esc(x.p.name || '') + '</b></td><td>' + res + (x.v.fuera ? ' <span class="st w">Fuera de rango</span>' : '') + '</td></tr>';
+  }).join('');
+  return '<div class="box"><div class="filters"><label class="fsel"><span>Vendedor</span><select data-rv="rv">' + vl.map(function (n) { return '<option' + (n === ui.rv ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="fsel"><span>Día</span><input type="date" data-rv="rd" value="' + esc(ui.rd) + '" max="' + hoy() + '"></label></div>' +
+    '<div class="note" style="margin-top:8px">' + pts.length + ' tienda(s) visitada(s)' + (con.length > 1 ? ' · recorrido aprox. <b>' + kmEntre(con).toFixed(1) + ' km</b> en línea recta' : '') + (pts.length && con.length < pts.length ? ' · ' + (pts.length - con.length) + ' sin ubicación' : '') + '</div></div>' +
+    '<div class="box"><div id="mapa" style="height:340px;border-radius:8px;background:#e2e8f0"></div>' + (con.length ? '' : '<span class="note" style="display:block;margin-top:8px">No hay ubicaciones para este vendedor y día.</span>') + '</div>' +
+    (pts.length ? '<div class="box"><span class="lbl">Orden de visitas</span><div class="scroll"><table class="vtab"><thead><tr><th>#</th><th>Hora</th><th>Tienda</th><th>Resultado</th></tr></thead><tbody>' + lista + '</tbody></table></div></div>' : '');
+}
+var MAPA = null;
+function dibujarMapa() {
+  var el0 = document.getElementById('mapa'); if (!el0) { MAPA = null; return; }
+  if (MAPA) { try { MAPA.remove(); } catch (x) {} MAPA = null; }
+  if (!window.L) { el0.innerHTML = '<div class="note" style="padding:16px">No se pudo cargar el mapa (se necesita internet).</div>'; return; }
+  var con = ptsRuta(ui.rv, ui.rd).filter(function (x) { return x.g; });
+  MAPA = L.map(el0, { zoomControl: true, scrollWheelZoom: false }).setView(con.length ? [con[0].g.lat, con[0].g.lng] : [-12.05, -77.04], 13);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; Colaboradores de OpenStreetMap' }).addTo(MAPA);
+  if (!con.length) return;
+  var ll = con.map(function (x) { return [x.g.lat, x.g.lng]; });
+  L.polyline(ll, { color: '#0E7490', weight: 3, opacity: .8 }).addTo(MAPA);
+  con.forEach(function (x, i) {
+    var col = x.v.fuera ? '#B91C1C' : (x.v.venta === 'Sí' ? '#166534' : '#92400E');
+    L.marker(ll[i], { icon: L.divIcon({ className: '', html: '<div style="background:' + col + ';color:#fff;width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font:600 13px sans-serif">' + (i + 1) + '</div>', iconSize: [26, 26], iconAnchor: [13, 13] }) })
+      .addTo(MAPA).bindPopup('<b>' + (i + 1) + '. ' + esc(x.p.name || '') + '</b><br>' + hhmm(x.v.ts) + ' · ' + (x.v.venta === 'Sí' ? 'Con venta' : 'Sin venta') + (x.v.fuera ? ' · fuera de rango' : ''));
+  });
+  if (ll.length > 1) MAPA.fitBounds(L.latLngBounds(ll), { padding: [30, 30], maxZoom: 16 }); else MAPA.setView(ll[0], 16);
+}
+
 function panelFotos() {
   var vs = visitasFiltradas(), tiles = [];
   vs.forEach(function (v) { var p = pdvById(v.pdv); fotosExtra(v).forEach(function (x) { tiles.push('<figure class="gal"><div class="th big">' + fotoTile(x.f, x.ruta) + '</div><figcaption><b>' + esc(p.name) + '</b><br><span class="note">' + esc(x.n) + ' · ' + esc(v.vend) + '</span></figcaption></figure>'); }); v.fotos.forEach(function (f, i) { tiles.push('<figure class="gal">' + '<div class="th big">' + fotoTile(f, v.fotosFull && v.fotosFull[i]) + '</div><figcaption><b>' + esc(p.name) + '</b><br><span class="note">' + esc(v.vend) + ' · ' + hhmm(v.ts) + '</span></figcaption></figure>'); }); });
@@ -690,9 +739,9 @@ function clienteView(u) {
 }
 function gerenteView(u) {
   if (!ui.cliente) return clienteView(u);
-  var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas']].concat(perm('fotos') ? [['fotos', 'Fotos']] : [], [['form', 'Formularios']]);
+  var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas'], ['ruta', 'Ruta']].concat(perm('fotos') ? [['fotos', 'Fotos']] : [], [['form', 'Formularios']]);
   if (ui.gtab === 'fotos' && !perm('fotos')) ui.gtab = 'resumen';
-  var body = ui.gtab === 'visitas' ? panelVisitas() : (ui.gtab === 'fotos' ? panelFotos() : (ui.gtab === 'form' ? panelForm() : panelResumen()));
+  var body = ui.gtab === 'ruta' ? panelRuta() : ui.gtab === 'visitas' ? panelVisitas() : (ui.gtab === 'fotos' ? panelFotos() : (ui.gtab === 'form' ? panelForm() : panelResumen()));
   el('<header class="h"><div class="row"><b>Panel del gerente</b><span class="acts">' + (CLOUD ? '<button class="out" data-act="refrescar">Actualizar</button>' : '') + (DL.mode && perm('excel') ? '<button class="btn g" data-act="exportar" style="width:auto;height:38px;padding:0 14px">Exportar a Excel</button>' : '') + '<button class="out" data-act="salir">Cerrar sesión</button></span></div>' +
     '<span class="note">' + u.name + ' · ' + new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · ' + (CLOUD ? 'datos en la nube, se actualizan solos cada minuto' : 'datos de ejemplo + lo que registre Ana P.') + '. El Excel respeta los filtros activos.</span><div class="row"><span class="note">Cuenta: <b>' + esc(ui.cliente === '*' ? 'Todas las cuentas' : ui.cliente) + '</b></span><button class="out" data-act="cambiarcli">Cambiar de cuenta</button></div></header>' +
     '<nav class="gtabs" aria-label="Secciones del panel">' + tabs.map(function (t) { return '<button data-gtab="' + t[0] + '"' + (ui.gtab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav>' +
@@ -720,7 +769,7 @@ function render() {
   var u = USERS.filter(function (x) { return x.email === S.user; })[0];
   if (!u) return loginView();
   if (u.role === 'dueno') return duenoView(u);
-  if (u.role === 'gerente') return gerenteView(u);
+  if (u.role === 'gerente') { gerenteView(u); if (ui.cliente && ui.gtab === 'ruta') setTimeout(dibujarMapa, 0); return; }
   if (cuentaOff(miCli())) return el('<header class="h"><div class="row"><b>Cuenta no habilitada</b><button class="out" data-act="salir">Cerrar sesión</button></div></header><main class="m"><div class="pad"><div class="box"><p>Tu cuenta (' + esc(miCli()) + ') está pausada. Contacta a tu gerente o asesor.</p></div></div></main>');
   vendedorView(u);
 }
@@ -907,6 +956,7 @@ document.addEventListener('change', function (e) {
   var inp = e.target;
   if (inp.classList && inp.classList.contains('xin') && ui.draft) { render(); return; }
   if (inp.dataset && inp.dataset.ed && ui.ed) { ui.ed[inp.dataset.ed] = inp.type === 'checkbox' ? inp.checked : inp.value; render(); return; }
+  if (inp.dataset && inp.dataset.rv) { ui[inp.dataset.rv] = inp.value; render(); return; }
   if (inp.dataset && inp.dataset.f) { ui.f[inp.dataset.f] = inp.value; if (inp.dataset.f === 'zona') ui.f.distrito = ''; render(); return; }
   if (inp.dataset && inp.dataset.nmc) { ui.nmc = inp.value; return; }
   if (inp.dataset && inp.dataset.nx) { ui.nx[inp.dataset.nx] = inp.type === 'checkbox' ? inp.checked : inp.value; render(); return; }
