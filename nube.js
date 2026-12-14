@@ -47,6 +47,7 @@ var Nube = (function () {
     return out;
   }
   function esData(x) { return typeof x === 'string' && x.indexOf('data:image') === 0; }
+  function sig(tabla, it) { var o = { n: it.n, e: it.excepto || [] }; if (tabla === 'datos_adicionales') { o.t = it.tipo; o.a = it.alcance; o.o = it.opciones || []; o.f = !!it.foto; o.b = !!it.obligatorio; } return JSON.stringify(o); }
   function snapshot() { return JSON.stringify({ c: S.cfg.clientes, m: S.cfg.marcas, o: S.cfg.objetivos, x: S.cfg.extras }); }
 
   /* ----- Sesión ----- */
@@ -121,9 +122,12 @@ var Nube = (function () {
     perfiles.forEach(function (p) { PN[p.id] = p.nombre; });
     var cfg = { clientes: cuentas.map(function (c) { return c.nombre; }), marcas: [], objetivos: [], extras: [] };
     known = { marcas: {}, objetivos: {}, datos_adicionales: {} };
-    marcas.forEach(function (m) { cfg.marcas.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); known.marcas[m.id] = JSON.stringify(m.excepto || []); });
-    objs.forEach(function (m) { cfg.objetivos.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); known.objetivos[m.id] = JSON.stringify(m.excepto || []); });
-    extras.forEach(function (x) { cfg.extras.push({ _id: x.id, n: x.nombre, cliente: CU[x.cuenta_id], tipo: x.tipo, alcance: x.alcance, opciones: x.opciones || [], foto: !!x.con_foto, obligatorio: !!x.obligatorio, excepto: x.excepto || [] }); known.datos_adicionales[x.id] = JSON.stringify(x.excepto || []); });
+    marcas.forEach(function (m) { cfg.marcas.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); });
+    cfg.marcas.forEach(function (it) { known.marcas[it._id] = sig('marcas', it); });
+    objs.forEach(function (m) { cfg.objetivos.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); });
+    cfg.objetivos.forEach(function (it) { known.objetivos[it._id] = sig('objetivos', it); });
+    extras.forEach(function (x) { cfg.extras.push({ _id: x.id, n: x.nombre, cliente: CU[x.cuenta_id], tipo: x.tipo, alcance: x.alcance, opciones: x.opciones || [], foto: !!x.con_foto, obligatorio: !!x.obligatorio, excepto: x.excepto || [] }); });
+    cfg.extras.forEach(function (it) { known.datos_adicionales[it._id] = sig('datos_adicionales', it); });
     S.cfg = cfg; api.snap = snapshot();
     VENDS.length = 0;
     perfiles.filter(function (p) { return p.rol === 'vendedor'; }).forEach(function (p) { VENDS.push({ n: p.nombre, cli: CU[p.cuenta_id] || '', id: p.id }); });
@@ -346,10 +350,12 @@ var Nube = (function () {
             var fila = { id: it._id, org_id: org, cuenta_id: CUID[it.cliente], nombre: it.n, excepto: it.excepto || [] };
             if (tabla === 'datos_adicionales') { fila.tipo = it.tipo; fila.alcance = it.alcance; fila.opciones = it.opciones || []; fila.con_foto = !!it.foto; fila.obligatorio = !!it.obligatorio; }
             var r2 = await sb.from(tabla).insert(fila); if (r2.error) throw r2.error;
-            known[tabla][it._id] = JSON.stringify(it.excepto || []);
-          } else if (known[tabla][it._id] !== JSON.stringify(it.excepto || [])) {
-            var r3 = await sb.from(tabla).update({ excepto: it.excepto || [] }).eq('id', it._id); if (r3.error) throw r3.error;
-            known[tabla][it._id] = JSON.stringify(it.excepto || []);
+            known[tabla][it._id] = sig(tabla, it);
+          } else if (known[tabla][it._id] !== sig(tabla, it)) {
+            var up2 = { nombre: it.n, excepto: it.excepto || [] };
+            if (tabla === 'datos_adicionales') { up2.tipo = it.tipo; up2.alcance = it.alcance; up2.opciones = it.opciones || []; up2.con_foto = !!it.foto; up2.obligatorio = !!it.obligatorio; }
+            var r3 = await sb.from(tabla).update(up2).eq('id', it._id); if (r3.error) throw r3.error;
+            known[tabla][it._id] = sig(tabla, it);
           }
           vivos[it._id] = 1;
         }

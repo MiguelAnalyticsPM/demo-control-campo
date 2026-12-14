@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b15';
+var VERSION = '13-dic b16';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -382,7 +382,8 @@ function fichaView() {
     tile('venta', ICO.venta, 'Venta', d.venta ? (d.venta === 'Sí' ? 'Con venta ✓' : 'Sin venta ✓') : 'Pendiente', !!d.venta) +
     '</div>';
   var cab = '<header class="h">' + (ui.sec ? '<button class="back" data-act="secback">← Volver al punto</button>' : '<button class="back" data-act="back">← Volver a la ruta</button>') + '<h2 style="font-size:19px">' + esc(p.name) + '</h2><span class="note">' + esc(p.addr) + ' · programada ' + p.hora + '</span><span class="note">' + esc(p.cadena) + ' · ' + esc(p.distrito) + ' (' + zonaTxt(p.zona) + ')</span></header>';
-  var modal = ui.salirConf ? '<div class="lb" role="dialog" aria-modal="true"><div class="box" style="max-width:340px;width:100%"><h3 style="font-size:17px">Estás en un punto de venta</h3><p style="margin:6px 0 14px" class="note">Ya ingresaste información en <b>' + esc(p.name) + '</b>. Si vuelves a la ruta sin registrar la salida, se perderá.</p><button class="btn" data-act="seguir">Seguir en el punto</button><button class="out" style="margin-top:8px;width:100%" data-act="descartar">Salir y descartar</button></div></div>' : '';
+  var modalS = ui.confSalida ? '<div class="lb" role="dialog" aria-modal="true"><div class="box" style="max-width:340px;width:100%"><h3 style="font-size:17px">¿Confirmas guardar esta visita?</h3><p style="margin:6px 0 14px" class="note">Se registrará tu salida de <b>' + esc(p.name) + '</b> y los datos se enviarán a la nube' + (CLOUD ? ' (si no hay señal, quedan guardados en tu celular y se envían después)' : '') + '. Después no podrás editarlos.</p><button class="btn" data-act="salidaok">Sí, guardar y enviar</button><button class="out" style="margin-top:8px;width:100%" data-act="salidano">Revisar de nuevo</button></div></div>' : '';
+  var modal = modalS + (ui.salirConf ? '<div class="lb" role="dialog" aria-modal="true"><div class="box" style="max-width:340px;width:100%"><h3 style="font-size:17px">Estás en un punto de venta</h3><p style="margin:6px 0 14px" class="note">Ya ingresaste información en <b>' + esc(p.name) + '</b>. Si vuelves a la ruta sin registrar la salida, se perderá.</p><button class="btn" data-act="seguir">Seguir en el punto</button><button class="out" style="margin-top:8px;width:100%" data-act="descartar">Salir y descartar</button></div></div>' : '');
   var cuerpo;
   if (ui.sec === 'checkin') cuerpo = boxCheck;
   else if (ui.sec === 'fotos') cuerpo = boxFotos;
@@ -553,14 +554,22 @@ function cfgLista(t, lista) {
       return '<button class="tag" data-act="expt" data-t="' + t + '" data-i="' + i + '" data-p="' + id + '" aria-label="Quitar excepción ' + esc(pdvById(id).name) + '">' + esc(pdvById(id).name) + ' ×</button>';
     }).join('');
     var res = q ? TODOS.filter(function (p) { return ex.indexOf(p.id) < 0 && (p.name + ' ' + p.addr).toLowerCase().indexOf(q) >= 0; }).slice(0, 5) : [];
+    var ed = ui.ed && ui.ed.t === t && ui.ed.i === i ? ui.ed : null;
+    var edH = ed ? '<div class="box" style="margin-top:8px"><label class="fsel"><span>Nombre</span><input id="edn" class="txt" maxlength="80" style="text-transform:none;letter-spacing:0;font-weight:400" value="' + esc(ed.n) + '"></label>' +
+      (t === 'x' ? '<div class="filters" style="margin:8px 0"><label class="fsel"><span>Tipo de dato</span><select data-ed="tipo">' + TIPOS.map(function (x) { return '<option' + (ed.tipo === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label><label class="fsel"><span>Se pregunta</span><select data-ed="alcance"><option value="marca"' + (ed.alcance === 'marca' ? ' selected' : '') + '>Por cada marca</option><option value="visita"' + (ed.alcance === 'visita' ? ' selected' : '') + '>Una vez por visita</option></select></label></div>' +
+        (ed.tipo === 'Elegir una opción' ? '<input id="edo" class="txt" style="margin-bottom:8px" placeholder="Opciones separadas por coma" value="' + esc(ed.ops) + '">' : '') +
+        '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-ed="obl"' + (ed.obl ? ' checked' : '') + '> Obligatorio</label>' +
+        (ed.tipo !== 'Foto' ? '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-ed="foto"' + (ed.foto ? ' checked' : '') + '> Permitir adjuntar una foto (opcional)</label>' : '') +
+        '<span class="note" style="display:block;margin-bottom:8px">Cambiar el nombre no modifica las respuestas ya guardadas.</span>' : '') +
+      '<div class="row"><button class="btn g" style="width:auto;padding:0 14px" data-act="edsave">Guardar cambios</button><button class="out" data-act="edcancel">Cancelar</button></div></div>' : '';
     var det = abierto ? '<div style="margin-top:8px"><input id="exq" class="txt" placeholder="Buscar punto por nombre o dirección" value="' + esc(ui.q || '') + '" autocomplete="off">' +
       (res.map(function (p) { return '<button class="li" style="min-height:48px;padding:8px 10px" data-act="expt" data-t="' + t + '" data-i="' + i + '" data-p="' + p.id + '"><span><b style="font-size:13px">' + esc(p.name) + '</b><span class="note">' + esc(p.addr) + '</span></span><span class="note">Agregar</span></button>'; }).join('') ||
         (q ? '<span class="note">Sin resultados.</span>' : '<span class="note">Escribe para buscar. Solo se muestran los primeros 5 resultados.</span>')) +
       (tags ? '<div class="chipsb" style="margin-top:8px">' + tags + '</div>' : '') + '</div>' : '';
     return '<div class="item' + (i === 0 ? ' first' : '') + '"><div class="row"><span><b>' + esc(m.n) + '</b>' +
       (function (sub) { sub = sub.replace(/ · $/, ''); return sub ? '<br><span class="note">' + sub + '</span>' : ''; })((m.cliente && !cliSel() ? esc(m.cliente) + ' · ' : '') + (t === 'x' ? (m.obligatorio ? 'obligatorio · ' : 'opcional · ') + (m.foto ? 'con foto opcional · ' : '') + esc(m.tipo) + (m.tipo === 'Elegir una opción' ? ' (' + esc((m.opciones || []).join(', ')) + ')' : '') + ' · ' + (m.alcance === 'marca' ? 'por marca' : 'una vez por visita') + ' · ' : '') + (ex.length ? 'Excepto en ' + ex.length + (ex.length === 1 ? ' punto' : ' puntos') : '')) + '</span>' +
-      '<span class="acts"><button class="out" data-act="exp" data-t="' + t + '" data-i="' + i + '" aria-expanded="' + abierto + '">Excepto en…</button>' +
-      '<button class="out" data-act="delcfg" data-t="' + t + '" data-i="' + i + '">Quitar</button></span></div>' + det + '</div>';
+      '<span class="acts"><button class="out" data-act="edit" data-t="' + t + '" data-i="' + i + '">Editar</button><button class="out" data-act="exp" data-t="' + t + '" data-i="' + i + '" aria-expanded="' + abierto + '">Excepto en…</button>' +
+      '<button class="out" data-act="delcfg" data-t="' + t + '" data-i="' + i + '">Quitar</button></span></div>' + edH + det + '</div>';
   }).join('');
 }
 
@@ -690,7 +699,10 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'xdel') { var tg2 = b.dataset.c === 'm' ? (d.marcas[ui.marca] || {}) : d; if (tg2.extra) delete tg2.extra[b.dataset.n]; }
   else if (a === 'exportar') { exportar(); return; }
-  else if (a === 'salida') {
+  else if (a === 'salida') ui.confSalida = true;
+  else if (a === 'salidano') ui.confSalida = false;
+  else if (a === 'salidaok') {
+    ui.confSalida = false;
     var now = Date.now(), marcasV = {};
     Object.keys(d.marcas).forEach(function (k) { if (marcaOk(d, k)) { marcasV[k] = copia(d.marcas[k]); S.ult[ui.pdv] = S.ult[ui.pdv] || {}; S.ult[ui.pdv][k] = { expo: d.marcas[k].expo, quiebre: d.marcas[k].quiebre, precio: d.marcas[k].precio || (S.ult[ui.pdv][k] || ultimo(ui.pdv, k)).precio, ts: now }; } });
     var vs0 = { id: CLOUD ? uuid() : 'v' + now, pdv: ui.pdv, vend: yo(), ts: now, dur: Math.max(1, Math.round((now - d.ts) / 60000)), venta: d.venta, nv: d.nv.slice(), otro: d.otro || '', monto: d.venta === 'Sí' ? (d.monto || '') : '', unidades: d.venta === 'Sí' ? (d.unid || '') : '', marcas: marcasV, fotos: d.fotos.slice(), bigs: (d.bigs || []).slice(), xbig: copia(d.xbig || {}), extra: copia(d.extra || {}), gps: d.gps || null, dist: d.dist, fuera: !!d.fuera, simulado: !!d.simulado }; S.visitas.push(vs0); if (CLOUD) Nube.encolar(vs0);
@@ -714,6 +726,23 @@ document.addEventListener('click', function (e) {
     if (b.dataset.t === 'm' && l2.length <= 1) { toast('Debe quedar al menos una marca'); return; }
     l2.splice(+b.dataset.i, 1); save(); toast('Quitado');
   }
+  else if (a === 'edit') {
+    var eit = listaDe(b.dataset.t)[+b.dataset.i], same = ui.ed && ui.ed.t === b.dataset.t && ui.ed.i === +b.dataset.i;
+    ui.ed = same ? null : { t: b.dataset.t, i: +b.dataset.i, n: eit.n, tipo: eit.tipo || 'Sí/No', alcance: eit.alcance || 'marca', ops: (eit.opciones || []).join(', '), foto: !!eit.foto, obl: !!eit.obligatorio };
+  }
+  else if (a === 'edcancel') ui.ed = null;
+  else if (a === 'edsave') {
+    var E = ui.ed; if (!E) return;
+    var lst = listaDe(E.t), it2 = lst[E.i], nn = (E.n || '').trim();
+    if (!nn) { toast('El nombre no puede estar vacío'); return; }
+    if (lst.some(function (x, j) { return j !== E.i && x.n === nn && x.cliente === it2.cliente; })) { toast('Ya existe uno con ese nombre'); return; }
+    if (E.t === 'x') {
+      var ops3 = (E.ops || '').split(',').map(function (z) { return z.trim(); }).filter(Boolean);
+      if (E.tipo === 'Elegir una opción' && ops3.length < 2) { toast('Escribe al menos 2 opciones, separadas por coma'); return; }
+      it2.tipo = E.tipo; it2.alcance = E.alcance; it2.opciones = E.tipo === 'Elegir una opción' ? ops3 : []; it2.foto = !!E.foto && E.tipo !== 'Foto'; it2.obligatorio = !!E.obl;
+    }
+    it2.n = nn; ui.ed = null; save(); toast('Cambios guardados');
+  }
   else if (a === 'exp') { var kx = b.dataset.t + b.dataset.i; ui.exp = ui.exp === kx ? null : kx; ui.q = ''; }
   else if (a === 'expt') {
     var it = listaDe(b.dataset.t)[+b.dataset.i], px = pid(b.dataset.p);
@@ -733,6 +762,7 @@ document.addEventListener('click', function (e) {
 document.addEventListener('change', function (e) {
   var inp = e.target;
   if (inp.classList && inp.classList.contains('xin') && ui.draft) { render(); return; }
+  if (inp.dataset && inp.dataset.ed && ui.ed) { ui.ed[inp.dataset.ed] = inp.type === 'checkbox' ? inp.checked : inp.value; render(); return; }
   if (inp.dataset && inp.dataset.f) { ui.f[inp.dataset.f] = inp.value; if (inp.dataset.f === 'zona') ui.f.distrito = ''; render(); return; }
   if (inp.dataset && inp.dataset.nmc) { ui.nmc = inp.value; return; }
   if (inp.dataset && inp.dataset.nx) { ui.nx[inp.dataset.nx] = inp.type === 'checkbox' ? inp.checked : inp.value; render(); return; }
@@ -764,6 +794,8 @@ document.addEventListener('input', function (e) {
   if (t.id === 'exq') { ui.q = t.value; var pos0 = t.selectionStart; render(); var q0 = document.getElementById('exq'); if (q0) { q0.focus(); try { q0.setSelectionRange(pos0, pos0); } catch (x) {} } return; }
   if (t.id === 'pmo') { if (ui.pm) ui.pm.o = t.value; return; }
   if (t.id === 'xn') { ui.nx.n = t.value; return; }
+  if (t.id === 'edn' && ui.ed) { ui.ed.n = t.value; return; }
+  if (t.id === 'edo' && ui.ed) { ui.ed.ops = t.value; return; }
   if (t.id === 'xo') { ui.nx.ops = t.value; return; }
   if (d && t.classList && t.classList.contains('xin')) {
     var tg = t.dataset.c === 'm' ? (d.marcas[ui.marca] = d.marcas[ui.marca] || {}) : d;
