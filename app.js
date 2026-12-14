@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b23';
+var VERSION = '13-dic b24';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -371,8 +371,11 @@ function fichaView() {
   var nm = marcas(ui.pdv), nok = nm.filter(function (x) { return marcaOk(d, x.k); }).length;
   var nxv = xvO, nxr = nxv.filter(function (x) { return d.extra && d.extra[x.n + '@' + x.cliente] !== undefined; }).length;
   var nfx = xvF.filter(function (x) { return d.extra && d.extra[x.n + '@' + x.cliente] !== undefined; }).length, nfs = nfx + d.fotos.length;
+  var fmarca = Object.keys(d.marcas || {}).some(function (k) { return !marcaOk(d, k); }) || faltan.some(function (f) { return /\(.+\)$/.test(f); });
+  var fk = { checkin: !d.checked, venta: !d.venta || faltan.some(function (f) { return /venta|motivo/.test(f); }), rele: fmarca, enc: faltan.some(function (f) { return !/venta|motivo|check-in|\(.+\)$/.test(f); }) };
   var tile = function (sec, ic, titulo, est, hecho) {
-    return '<button class="tile' + (hecho ? ' ok' : '') + '" data-act="sec" data-s="' + sec + '">' + ic + '<b>' + titulo + '</b><span>' + est + '</span></button>';
+    var rojo = !!fk[sec];
+    return '<button class="tile' + (hecho && !rojo ? ' ok' : '') + (rojo ? ' falta' : '') + '" data-act="sec" data-s="' + sec + '">' + ic + '<b>' + titulo + '</b><span>' + (rojo ? '⚠ Falta · ' : '') + est + '</span></button>';
   };
   var tiles = '<div class="tiles">' +
     tile('checkin', ICO.checkin, 'Check-in', d.checked ? (d.fuera ? 'Fuera de rango' : 'Hecho ✓') : 'Pendiente', d.checked) +
@@ -393,7 +396,7 @@ function fichaView() {
   else cuerpo = boxObj + tiles +
     '<div class="field" style="margin-top:12px"><label for="cmt">Comentarios (opcional)</label><textarea id="cmt" class="txt" rows="3" maxlength="500" style="height:auto;padding:10px;text-transform:none;letter-spacing:0;font-weight:400" placeholder="Algo que el gerente deba saber de esta tienda">' + esc(d.comentario || '') + '</textarea></div>' +
     '<button class="btn" data-act="salida"' + (faltan.length ? ' disabled' : '') + '>Registrar salida</button>' +
-    (faltan.length ? '<span class="note">Falta: ' + faltan.join(', ') + '.</span>' : '') + motivos;
+    (faltan.length ? '<div class="alerta-falta"><b>Falta completar:</b> ' + faltan.map(esc).join(', ') + '.</div>' : '') + motivos;
   el(cab + '<main class="m"><div class="pad">' + cuerpo + '</div></main>' + modal);
 }
 
