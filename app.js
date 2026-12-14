@@ -78,7 +78,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b32';
+var VERSION = '13-dic b33';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -254,7 +254,7 @@ function pctTxt(a, b) { var p = pct(a, b); return p === null ? '—' : p + '%'; 
 /* ---------- Pantallas ---------- */
 function loginView() {
   el('<form class="login" id="f" autocomplete="off">' +
-    '<div class="logo"><i></i>Tu marca</div>' +
+    '<div class="logo"><i></i>Rutacheck</div>' +
     '<div><h1 style="font-size:24px">Ingresa a tu cuenta</h1><p class="note" style="margin:4px 0 0">Control de equipos en campo</p></div>' +
     '<div class="field"><label for="e">Correo</label><input id="e" type="email" inputmode="email" autocapitalize="none" required></div>' +
     '<div class="field"><label for="p">Clave</label><input id="p" type="password" required></div>' +

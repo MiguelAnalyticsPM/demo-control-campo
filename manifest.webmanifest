@@ -1,6 +1,6 @@
 {
-  "name": "Control de equipos en campo",
-  "short_name": "Campo",
+  "name": "Rutacheck",
+  "short_name": "Rutacheck",
   "description": "Registro de visitas con GPS y fotos para vendedores y mercaderistas",
   "lang": "es-PE",
   "start_url": "./",
