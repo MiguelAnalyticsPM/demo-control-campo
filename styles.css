@@ -158,3 +158,4 @@ nav.tabs{padding-bottom:env(safe-area-inset-bottom)}
   table.cards td[data-l="Vendedor"]{width:30%}
   table.cards td[data-l="Fecha y hora"]{width:38%}
 }
+.vg{border-top:1px solid #e2e8f0}.vg:first-child{border-top:0}.vg .li{width:100%}.vg .scroll{margin:0 0 8px}

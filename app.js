@@ -61,7 +61,7 @@ var AUS = ['Enfermedad', 'Permiso', 'Emergencia familiar', 'Problema de transpor
 var TODOS = PUNTOS.concat(OTROS);
 var CFG0 = {
   clientes: ['Cuenta Alfa', 'Cuenta Beta'],
-  marcas: [{ n: 'Marca A', cliente: 'Cuenta Alfa', excepto: [] }, { n: 'Marca B', cliente: 'Cuenta Alfa', excepto: [] }, { n: 'Marca C', cliente: 'Cuenta Beta', excepto: [] }, { n: 'Marca D', cliente: 'Cuenta Beta', excepto: [] }],
+  marcas: [{ n: 'Marca A', cat: 'Analgésicos', cliente: 'Cuenta Alfa', excepto: [] }, { n: 'Marca B', cat: 'Cuidado oral', cliente: 'Cuenta Alfa', excepto: [] }, { n: 'Marca C', cat: 'Analgésicos', cliente: 'Cuenta Beta', excepto: [] }, { n: 'Marca D', cat: 'Cuidado oral', cliente: 'Cuenta Beta', excepto: [] }],
   objetivos: [],
   extras: []
 };
@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b17';
+var VERSION = '13-dic b18';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -516,11 +516,25 @@ function panelResumen() {
 }
 
 function panelVisitas() {
-  var vs = visitasFiltradas();
-  var rows = vs.map(function (v) {
-    var p = pdvById(v.pdv);
-    return '<tr class="clic" data-act="sel" data-id="' + v.id + '"><td><b>' + esc(p.name) + '</b><br><span class="note">' + esc(p.distrito) + ' · ' + esc(zonaTxt(p.zona)) + ' · ' + esc(p.cadena) + '</span></td><td data-l="Vendedor">' + esc(v.vend) + '</td><td class="num" data-l="Fecha y hora">' + fechaTxt(v.ts) + ' ' + hhmm(v.ts) + '</td><td data-l="Venta">' + (!atendida(v) ? '<span class="st">No visitado</span>' : (v.venta === 'Sí' ? '<span class="st ok">Con venta</span>' : '<span class="st w">Sin venta</span>')) + '</td><td data-l="Motivo">' + (!atendida(v) ? esc(v.motivo) : (v.nv.length ? esc(v.nv.concat(v.otro ? [v.otro] : []).join(', ')) : '<span class="note">—</span>')) + '</td></tr>';
-  }).join('') || '<tr><td colspan="5" class="note">No hay visitas con estos filtros.</td></tr>';
+  var vs = visitasFiltradas().slice().sort(function (x, y) { return y.ts - x.ts; });
+  ui.vopen = ui.vopen || {}; ui.vmax = ui.vmax || 8;
+  var g = {}, ord = [];
+  vs.forEach(function (v) { var k = v.vend + '|' + dkey(v.ts); if (!g[k]) { g[k] = { k: k, vend: v.vend, ts: v.ts, vs: [] }; ord.push(g[k]); } g[k].vs.push(v); });
+  var selV = ui.sel ? vs.filter(function (x) { return String(x.id) === String(ui.sel); })[0] : null;
+  var rows = ord.slice(0, ui.vmax).map(function (G) {
+    var at = G.vs.filter(atendida), vta = at.filter(function (v) { return v.venta === 'Sí'; }), nov = G.vs.length - at.length;
+    var monto = vta.reduce(function (s, v) { return s + (Number(v.monto) || 0); }, 0);
+    var abierto = ui.vopen[G.k] || (selV && selV.vend + '|' + dkey(selV.ts) === G.k);
+    var h = '<button class="li" data-act="vgrp" data-k="' + esc(G.k) + '" aria-expanded="' + !!abierto + '" style="min-height:60px"><span><b>' + esc(G.vend) + '</b> · ' + fechaTxt(G.ts) +
+      '<span class="note">' + at.length + ' visita(s) · ' + vta.length + ' con venta' + (monto ? ' · S/ ' + monto.toFixed(2) : '') + (nov ? ' · ' + nov + ' no visitado(s)' : '') + '</span></span><span class="note">' + (abierto ? 'Cerrar' : 'Ver') + '</span></button>';
+    if (!abierto) return '<div class="vg">' + h + '</div>';
+    var tr = G.vs.map(function (v) {
+      var p = pdvById(v.pdv);
+      return '<tr class="clic" data-act="sel" data-id="' + v.id + '"><td><b>' + esc(p.name) + '</b><br><span class="note">' + esc(p.distrito) + ' · ' + esc(zonaTxt(p.zona)) + ' · ' + esc(p.cadena) + '</span></td><td class="num" data-l="Hora">' + hhmm(v.ts) + '</td><td data-l="Venta">' + (!atendida(v) ? '<span class="st">No visitado</span>' : (v.venta === 'Sí' ? '<span class="st ok">Con venta</span>' : '<span class="st w">Sin venta</span>')) + '</td><td data-l="Motivo">' + (!atendida(v) ? esc(v.motivo) : (v.nv.length ? esc(v.nv.concat(v.otro ? [v.otro] : []).join(', ')) : '<span class="note">—</span>')) + '</td></tr>';
+    }).join('');
+    return '<div class="vg">' + h + '<div class="scroll"><table class="cards"><thead><tr><th>Punto</th><th>Hora</th><th>Venta</th><th>Motivo (no venta o no visita)</th></tr></thead><tbody>' + tr + '</tbody></table></div></div>';
+  }).join('') || '<span class="note">No hay visitas con estos filtros.</span>';
+  var mas = ord.length > ui.vmax ? '<button class="out" style="margin-top:8px" data-act="vmas">Cargar más (' + (ord.length - ui.vmax) + ' días de vendedor restantes)</button>' : '';
   var det = '';
   var v = ui.sel ? visitasTodas().filter(function (x) { return String(x.id) === String(ui.sel); })[0] : null;
   if (v) {
@@ -534,8 +548,8 @@ function panelVisitas() {
       (xsOf(v).length ? '<div class="note" style="margin-top:8px"><b>Datos adicionales</b><br>' + xsOf(v).join('<br>') + '</div>' : '') +
       '<div class="thumbs" style="margin-top:10px">' + (v.fotos.map(function (f, i) { return '<div class="th big">' + fotoTile(f, v.fotosFull && v.fotosFull[i]) + '</div>'; }).join('') || '<span class="note">Sin fotos.</span>') + '</div></div>';
   }
-  return filtros(true) + '<div class="note">' + vs.length + ' visita(s). Toca una fila para ver el detalle de esa tienda.</div>' +
-    '<div class="box"><div class="scroll"><table class="cards"><thead><tr><th>Punto</th><th>Vendedor</th><th>Fecha y hora</th><th>Venta</th><th>Motivo (no venta o no visita)</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' + det;
+  return filtros(true) + '<div class="note">' + vs.length + ' visita(s) en ' + ord.length + ' jornada(s). Abre una jornada y toca una tienda para ver el detalle.</div>' +
+    '<div class="box">' + rows + mas + '</div>' + det;
 }
 
 function panelFotos() {
@@ -546,8 +560,14 @@ function panelFotos() {
 }
 
 function cfgLista(t, lista) {
-  return lista.map(function (m, i) {
+  var ord = lista.map(function (m, i) { return i; });
+  if (t === 'm') ord.sort(function (x, y) { var cx = (lista[x].cat || '~').toLowerCase(), cy = (lista[y].cat || '~').toLowerCase(); return cx < cy ? -1 : (cx > cy ? 1 : x - y); });
+  var lastCat = null;
+  return ord.map(function (i) {
+    var m = lista[i];
     if (cliSel() && m.cliente !== cliSel()) return '';
+    var hdr = '';
+    if (t === 'm' && (m.cat || 'Sin categoría') !== lastCat) { lastCat = m.cat || 'Sin categoría'; hdr = '<div class="note" style="margin:10px 0 2px"><b>' + esc(lastCat) + '</b></div>'; }
     var ex = m.excepto || [], abierto = ui.exp === t + i;
     var q = (ui.q || '').trim().toLowerCase();
     var tags = ex.map(function (id) {
@@ -556,6 +576,7 @@ function cfgLista(t, lista) {
     var res = q ? TODOS.filter(function (p) { return ex.indexOf(p.id) < 0 && (p.name + ' ' + p.addr).toLowerCase().indexOf(q) >= 0; }).slice(0, 5) : [];
     var ed = ui.ed && ui.ed.t === t && ui.ed.i === i ? ui.ed : null;
     var edH = ed ? '<div class="box" style="margin-top:8px"><label class="fsel"><span>Nombre</span><input id="edn" class="txt" maxlength="80" style="text-transform:none;letter-spacing:0;font-weight:400" value="' + esc(ed.n) + '"></label>' +
+      (t === 'm' ? '<label class="fsel" style="margin-top:8px"><span>Categoría</span><input id="edc" class="txt" maxlength="60" list="cats" style="text-transform:none;letter-spacing:0;font-weight:400" value="' + esc(ed.cat || '') + '"></label>' : '') +
       (t === 'x' ? '<div class="filters" style="margin:8px 0"><label class="fsel"><span>Tipo de dato</span><select data-ed="tipo">' + TIPOS.map(function (x) { return '<option' + (ed.tipo === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label><label class="fsel"><span>Se pregunta</span><select data-ed="alcance"><option value="marca"' + (ed.alcance === 'marca' ? ' selected' : '') + '>Por cada marca</option><option value="visita"' + (ed.alcance === 'visita' ? ' selected' : '') + '>Una vez por visita</option></select></label></div>' +
         (ed.tipo === 'Elegir una opción' ? '<input id="edo" class="txt" style="margin-bottom:8px" placeholder="Opciones separadas por coma" value="' + esc(ed.ops) + '">' : '') +
         '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-ed="obl"' + (ed.obl ? ' checked' : '') + '> Obligatorio</label>' +
@@ -566,18 +587,31 @@ function cfgLista(t, lista) {
       (res.map(function (p) { return '<button class="li" style="min-height:48px;padding:8px 10px" data-act="expt" data-t="' + t + '" data-i="' + i + '" data-p="' + p.id + '"><span><b style="font-size:13px">' + esc(p.name) + '</b><span class="note">' + esc(p.addr) + '</span></span><span class="note">Agregar</span></button>'; }).join('') ||
         (q ? '<span class="note">Sin resultados.</span>' : '<span class="note">Escribe para buscar. Solo se muestran los primeros 5 resultados.</span>')) +
       (tags ? '<div class="chipsb" style="margin-top:8px">' + tags + '</div>' : '') + '</div>' : '';
-    return '<div class="item' + (i === 0 ? ' first' : '') + '"><div class="row"><span><b>' + esc(m.n) + '</b>' +
+    return hdr + '<div class="item' + (i === 0 || hdr ? ' first' : '') + '"><div class="row"><span><b>' + esc(m.n) + '</b>' +
       (function (sub) { sub = sub.replace(/ · $/, ''); return sub ? '<br><span class="note">' + sub + '</span>' : ''; })((m.cliente && !cliSel() ? esc(m.cliente) + ' · ' : '') + (t === 'x' ? (m.obligatorio ? 'obligatorio · ' : 'opcional · ') + (m.foto ? 'con foto opcional · ' : '') + esc(m.tipo) + (m.tipo === 'Elegir una opción' ? ' (' + esc((m.opciones || []).join(', ')) + ')' : '') + ' · ' + (m.alcance === 'marca' ? 'por marca' : 'una vez por visita') + ' · ' : '') + (ex.length ? 'Excepto en ' + ex.length + (ex.length === 1 ? ' punto' : ' puntos') : '')) + '</span>' +
       '<span class="acts"><button class="out" data-act="edit" data-t="' + t + '" data-i="' + i + '">Editar</button><button class="out" data-act="exp" data-t="' + t + '" data-i="' + i + '" aria-expanded="' + abierto + '">Excepto en…</button>' +
       '<button class="out" data-act="delcfg" data-t="' + t + '" data-i="' + i + '">Quitar</button></span></div>' + edH + det + '</div>';
   }).join('');
 }
 
+function objBox() {
+  var cs = cliSel() ? [cliSel()] : S.cfg.clientes;
+  return '<div class="box"><span class="lbl">Objetivos de la visita</span>' + cs.map(function (c) {
+    var ci = S.cfg.clientes.indexOf(c), obs = S.cfg.objetivos.filter(function (x) { return x.cliente === c; });
+    var ex = obs.filter(function (x) { return (x.excepto || []).length; }).length;
+    return (cs.length > 1 ? '<div class="note" style="margin-top:8px"><b>' + esc(c) + '</b></div>' : '') +
+      '<textarea id="objtxt_' + ci + '" class="txt" rows="' + Math.max(3, obs.length + 1) + '" style="height:auto;padding:10px;text-transform:none;letter-spacing:0;font-weight:400" placeholder="Un objetivo por línea">' + esc(obs.map(function (x) { return x.n; }).join('\n')) + '</textarea>' +
+      '<span class="note" style="display:block;margin:6px 0">Un objetivo por línea. El vendedor los ve al abrir la tienda.' + (ex ? ' ' + ex + ' con excepciones por punto.' : '') + '</span>' +
+      '<div class="row"><button class="btn g" style="width:auto;padding:0 14px" data-act="objsave" data-c="' + esc(c) + '">Guardar objetivos</button><button class="out" data-act="objex" data-c="' + esc(c) + '">Excepciones por punto</button></div>' +
+      (ui.objOpen === c ? '<div style="margin-top:8px">' + cfgLista('o', S.cfg.objetivos) + '</div>' : '');
+  }).join('') + '</div>';
+}
+
 function panelForm() {
-  return '<div class="two"><div class="box"><span class="lbl">Marcas de ' + esc(cliSel() || 'todas las cuentas') + '</span>' + cfgLista('m', S.cfg.marcas) +
-    '<div class="q-row"><input id="nm" class="txt" style="width:62%" placeholder="Nueva marca de ' + esc(cliSel() || 'cuenta') + '"><button class="btn g" style="width:auto;padding:0 14px" data-act="addmarca">Agregar</button></div></div>' +
-    '<div class="box"><span class="lbl">Objetivos de la visita de ' + esc(cliSel() || 'todas las cuentas') + '</span>' + cfgLista('o', S.cfg.objetivos) +
-    '<div class="q-row"><input id="no" class="txt" style="width:60%" placeholder="Nuevo objetivo"><button class="btn g" style="width:auto;padding:0 14px" data-act="addobj">Agregar</button></div></div></div>' +
+  var cats = uniq(S.cfg.marcas.map(function (m) { return m.cat; }).filter(Boolean));
+  return objBox() + '<div class="box"><span class="lbl">Marcas de ' + esc(cliSel() || 'todas las cuentas') + ' (por categoría)</span>' + cfgLista('m', S.cfg.marcas) +
+    '<datalist id="cats">' + cats.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>' +
+    '<div class="q-row"><input id="nmcat" class="txt" list="cats" style="width:34%" placeholder="Categoría"><input id="nm" class="txt" style="width:34%" placeholder="Marca"><button class="btn g" style="width:auto;padding:0 14px" data-act="addmarca">Agregar</button></div></div>' +
     '<div class="box"><span class="lbl">Datos adicionales de ' + esc(cliSel() || 'todas las cuentas') + ' (los completa el mercaderista)</span>' + cfgLista('x', S.cfg.extras) +
     (S.cfg.extras.length ? '' : '<span class="note" style="display:block;margin-bottom:8px">Aún no hay datos adicionales. Agrega lo que necesites, por ejemplo "Hay material POP" (Sí/No) o "Frentes en góndola" (Número).</span>') +
     (ui.nxOpen ? '' : '<button class="btn g" data-act="nxabrir">+ Nuevo dato adicional</button>') + (ui.nxOpen ? '<div class="nx"><input id="xn" class="txt" placeholder="¿Qué quieres relevar?" value="' + esc(ui.nx.n) + '">' +
@@ -712,6 +746,8 @@ document.addEventListener('click', function (e) {
   else if (a === 'reset') { var cfg0 = S.cfg, geo0 = S.geo; S = seed(); S.cfg = cfg0; S.geo = geo0; S.user = 'ana@demo.pe'; save(); toast('Datos reiniciados'); }
   else if (a === 'salir') { if (CLOUD) Nube.salir(); S.user = null; ui.cliente = null; ui.tab = 'ruta'; ui.pdv = null; ui.gtab = 'resumen'; ui.sel = null; save(); }
   else if (a === 'sel') ui.sel = b.dataset.id;
+  else if (a === 'vgrp') { ui.vopen = ui.vopen || {}; ui.vopen[b.dataset.k] = !ui.vopen[b.dataset.k]; }
+  else if (a === 'vmas') ui.vmax = (ui.vmax || 8) + 8;
   else if (a === 'cerrarsel') ui.sel = null;
   else if (a === 'limpiar') ui.f = fvacio();
   else if (a === 'addmarca' || a === 'addobj') {
@@ -719,7 +755,8 @@ document.addEventListener('click', function (e) {
     var lista = a === 'addmarca' ? S.cfg.marcas : S.cfg.objetivos;
     if (!v) { toast('Escribe un nombre primero'); return; }
     if (lista.some(function (x) { return x.n === v && (a === 'addmarca' || x.cliente === (cliSel() || S.cfg.clientes[0])); })) { toast('Ya existe'); return; }
-    lista.push(a === 'addmarca' ? { n: v, cliente: cliSel() || S.cfg.clientes[0], excepto: [] } : { n: v, cliente: cliSel() || S.cfg.clientes[0], excepto: [] }); save(); toast('Agregado');
+    var cat0 = a === 'addmarca' ? ((document.getElementById('nmcat') || {}).value || '').trim() : '';
+    lista.push(a === 'addmarca' ? { n: v, cat: cat0, cliente: cliSel() || S.cfg.clientes[0], excepto: [] } : { n: v, cliente: cliSel() || S.cfg.clientes[0], excepto: [] }); save(); toast('Agregado');
   }
   else if (a === 'delcfg') {
     var l2 = listaDe(b.dataset.t);
@@ -728,7 +765,7 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'edit') {
     var eit = listaDe(b.dataset.t)[+b.dataset.i], same = ui.ed && ui.ed.t === b.dataset.t && ui.ed.i === +b.dataset.i;
-    ui.ed = same ? null : { t: b.dataset.t, i: +b.dataset.i, n: eit.n, tipo: eit.tipo || 'Sí/No', alcance: eit.alcance || 'marca', ops: (eit.opciones || []).join(', '), foto: !!eit.foto, obl: !!eit.obligatorio };
+    ui.ed = same ? null : { t: b.dataset.t, i: +b.dataset.i, n: eit.n, tipo: eit.tipo || 'Sí/No', alcance: eit.alcance || 'marca', ops: (eit.opciones || []).join(', '), foto: !!eit.foto, obl: !!eit.obligatorio, cat: eit.cat || '' };
   }
   else if (a === 'edcancel') ui.ed = null;
   else if (a === 'edsave') {
@@ -741,7 +778,17 @@ document.addEventListener('click', function (e) {
       if (E.tipo === 'Elegir una opción' && ops3.length < 2) { toast('Escribe al menos 2 opciones, separadas por coma'); return; }
       it2.tipo = E.tipo; it2.alcance = E.alcance; it2.opciones = E.tipo === 'Elegir una opción' ? ops3 : []; it2.foto = !!E.foto && E.tipo !== 'Foto'; it2.obligatorio = !!E.obl;
     }
+    if (E.t === 'm') it2.cat = (E.cat || '').trim();
     it2.n = nn; ui.ed = null; save(); toast('Cambios guardados');
+  }
+  else if (a === 'objex') ui.objOpen = ui.objOpen === b.dataset.c ? null : b.dataset.c;
+  else if (a === 'objsave') {
+    var cuO = b.dataset.c, ta = document.getElementById('objtxt_' + S.cfg.clientes.indexOf(cuO));
+    var lines = ta ? ta.value.split('\n').map(function (z) { return z.trim(); }).filter(Boolean) : [];
+    if (!lines.length) { toast('Escribe al menos un objetivo'); return; }
+    var prev = S.cfg.objetivos.filter(function (x) { return x.cliente === cuO; }), nuevos = [];
+    lines.forEach(function (ln) { if (nuevos.some(function (x) { return x.n === ln; })) return; var p0 = prev.filter(function (x) { return x.n === ln; })[0]; if (p0) nuevos.push(p0); else nuevos.push({ n: ln, cliente: cuO, excepto: [] }); });
+    S.cfg.objetivos = S.cfg.objetivos.filter(function (x) { return x.cliente !== cuO; }).concat(nuevos); ui.objOpen = null; save(); toast('Objetivos guardados');
   }
   else if (a === 'exp') { var kx = b.dataset.t + b.dataset.i; ui.exp = ui.exp === kx ? null : kx; ui.q = ''; }
   else if (a === 'expt') {
@@ -795,6 +842,7 @@ document.addEventListener('input', function (e) {
   if (t.id === 'pmo') { if (ui.pm) ui.pm.o = t.value; return; }
   if (t.id === 'xn') { ui.nx.n = t.value; return; }
   if (t.id === 'edn' && ui.ed) { ui.ed.n = t.value; return; }
+  if (t.id === 'edc' && ui.ed) { ui.ed.cat = t.value; return; }
   if (t.id === 'edo' && ui.ed) { ui.ed.ops = t.value; return; }
   if (t.id === 'xo') { ui.nx.ops = t.value; return; }
   if (d && t.classList && t.classList.contains('xin')) {

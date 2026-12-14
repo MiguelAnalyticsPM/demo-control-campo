@@ -47,7 +47,7 @@ var Nube = (function () {
     return out;
   }
   function esData(x) { return typeof x === 'string' && x.indexOf('data:image') === 0; }
-  function sig(tabla, it) { var o = { n: it.n, e: it.excepto || [] }; if (tabla === 'datos_adicionales') { o.t = it.tipo; o.a = it.alcance; o.o = it.opciones || []; o.f = !!it.foto; o.b = !!it.obligatorio; } return JSON.stringify(o); }
+  function sig(tabla, it) { var o = { n: it.n, e: it.excepto || [] }; if (tabla === 'marcas') o.c = it.cat || ''; if (tabla === 'datos_adicionales') { o.t = it.tipo; o.a = it.alcance; o.o = it.opciones || []; o.f = !!it.foto; o.b = !!it.obligatorio; } return JSON.stringify(o); }
   function snapshot() { return JSON.stringify({ c: S.cfg.clientes, m: S.cfg.marcas, o: S.cfg.objetivos, x: S.cfg.extras }); }
 
   /* ----- Sesión ----- */
@@ -122,7 +122,7 @@ var Nube = (function () {
     perfiles.forEach(function (p) { PN[p.id] = p.nombre; });
     var cfg = { clientes: cuentas.map(function (c) { return c.nombre; }), marcas: [], objetivos: [], extras: [] };
     known = { marcas: {}, objetivos: {}, datos_adicionales: {} };
-    marcas.forEach(function (m) { cfg.marcas.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); });
+    marcas.forEach(function (m) { cfg.marcas.push({ _id: m.id, n: m.nombre, cat: m.categoria || '', cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); });
     cfg.marcas.forEach(function (it) { known.marcas[it._id] = sig('marcas', it); });
     objs.forEach(function (m) { cfg.objetivos.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); });
     cfg.objetivos.forEach(function (it) { known.objetivos[it._id] = sig('objetivos', it); });
@@ -348,11 +348,13 @@ var Nube = (function () {
           if (!it._id) {
             it._id = uuid();
             var fila = { id: it._id, org_id: org, cuenta_id: CUID[it.cliente], nombre: it.n, excepto: it.excepto || [] };
+            if (tabla === 'marcas' && it.cat) fila.categoria = it.cat;
             if (tabla === 'datos_adicionales') { fila.tipo = it.tipo; fila.alcance = it.alcance; fila.opciones = it.opciones || []; fila.con_foto = !!it.foto; fila.obligatorio = !!it.obligatorio; }
             var r2 = await sb.from(tabla).insert(fila); if (r2.error) throw r2.error;
             known[tabla][it._id] = sig(tabla, it);
           } else if (known[tabla][it._id] !== sig(tabla, it)) {
             var up2 = { nombre: it.n, excepto: it.excepto || [] };
+            if (tabla === 'marcas') up2.categoria = it.cat || '';
             if (tabla === 'datos_adicionales') { up2.tipo = it.tipo; up2.alcance = it.alcance; up2.opciones = it.opciones || []; up2.con_foto = !!it.foto; up2.obligatorio = !!it.obligatorio; }
             var r3 = await sb.from(tabla).update(up2).eq('id', it._id); if (r3.error) throw r3.error;
             known[tabla][it._id] = sig(tabla, it);
