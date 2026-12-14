@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b20';
+var VERSION = '13-dic b21';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -551,8 +551,12 @@ function panelVisitas() {
     var abierto = ui.vopen[nm] || (selV && selV.vend === nm);
     var f = '<tr class="clic' + (abierto ? ' on' : '') + '" data-act="vgrp" data-k="' + esc(nm) + '" aria-expanded="' + !!abierto + '"><td><b>' + esc(nm) + '</b><br><span class="note">' + (abierto ? '▲ cerrar' : '▼ ver tiendas') + '</span></td><td class="num" data-l="Visitas">' + at.length + ' de ' + L.length + '</td><td class="num" data-l="Con venta">' + vta.length + '</td><td class="num" data-l="Monto">' + (monto ? 'S/ ' + monto.toFixed(2) : '—') + '</td><td class="num" data-l="No visitados">' + nov + '</td><td class="num" data-l="Con quiebre">' + q + '</td></tr>';
     if (!abierto) return f;
-    var sub = L.slice(0, ui.vmax).map(function (v) { return visFila(v, false); }).join('');
-    return f + '<tr class="subrow"><td colspan="6"><div class="scroll"><table class="vtab sub"><thead><tr><th>Tienda</th><th>Fecha y hora</th><th>Venta</th><th>Monto</th><th>Motivo</th></tr></thead><tbody>' + sub + '</tbody></table></div>' + (L.length > ui.vmax ? '<button class="out" style="margin:8px 0" data-act="vmas">Cargar más (' + (L.length - ui.vmax) + ')</button>' : '') + '</td></tr>';
+    var multi = uniq(vs.map(function (v) { return dkey(v.ts); })).length > 1;
+    var sub = L.slice(0, ui.vmax).map(function (v) {
+      var p = pdvById(v.pdv), res = !atendida(v) ? 'No visitado (' + esc(v.motivo) + ')' : (v.venta === 'Sí' ? 'Con venta' : 'Sin venta' + (v.nv.length ? ' (' + esc(v.nv.concat(v.otro ? [v.otro] : []).join(', ')) + ')' : ''));
+      return '<tr class="clic" data-act="sel" data-id="' + v.id + '"><td>' + (multi ? fechaTxt(v.ts) + ' ' : '') + hhmm(v.ts) + '</td><td>' + esc(v.vend) + '</td><td><b>' + esc(p.name) + '</b></td><td>' + esc(zonaTxt(p.zona)) + '</td><td>' + res + '</td><td class="num">' + (v.monto ? 'S/ ' + Number(v.monto).toFixed(0) : '—') + '</td></tr>';
+    }).join('');
+    return f + '<tr class="subrow"><td colspan="6"><div class="scroll"><table class="vtab sub"><thead><tr><th>Hora</th><th>Vendedor</th><th>Tienda</th><th>Zona</th><th>Resultado</th><th>Monto</th></tr></thead><tbody>' + sub + '</tbody></table></div>' + (L.length > ui.vmax ? '<button class="out" style="margin:8px 0" data-act="vmas">Cargar más (' + (L.length - ui.vmax) + ')</button>' : '') + '</td></tr>';
   }).join('') || '<tr><td colspan="6" class="note">No hay visitas con estos filtros.</td></tr>';
   var rows = '<div class="scroll"><table class="vtab"><thead><tr><th>Vendedor</th><th>Visitas</th><th>Con venta</th><th>Monto</th><th>No visitados</th><th>Con quiebre</th></tr></thead><tbody>' + filas + '</tbody></table></div>';
   var mas = '';
@@ -569,7 +573,7 @@ function panelVisitas() {
       (xsOf(v).length ? '<div class="note" style="margin-top:8px"><b>Datos adicionales</b><br>' + xsOf(v).join('<br>') + '</div>' : '') +
       '<div class="thumbs" style="margin-top:10px">' + (v.fotos.map(function (f, i) { return '<div class="th big">' + fotoTile(f, v.fotosFull && v.fotosFull[i]) + '</div>'; }).join('') || '<span class="note">Sin fotos.</span>') + '</div></div>';
   }
-  return filtros(true) + '<div class="box"><span class="lbl">Resumen por vendedor · ' + vs.length + ' visita(s)</span><div class="note" style="margin-bottom:6px">Toca el nombre de un vendedor para ver todas sus tiendas, fila por fila.</div>' + rows + '</div>' + '<div class="box"><span class="lbl">Para revisar (' + exc.length + ')</span>' + excH + '</div>' + det;
+  return filtros(true) + '<div class="box"><span class="lbl">Resumen por vendedor · ' + vs.length + ' visita(s)</span><div class="note" style="margin-bottom:6px">Toca el nombre de un vendedor para ver todas sus tiendas, fila por fila.</div>' + rows + '</div>' + det;
 }
 
 function panelFotos() {

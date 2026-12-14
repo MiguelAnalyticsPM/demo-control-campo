@@ -162,5 +162,5 @@ nav.tabs{padding-bottom:env(safe-area-inset-bottom)}
 tr.on{background:#f1f5f9}.subrow td{padding:0 0 8px!important}
 @media (max-width:700px){table.vend>tbody>tr>td[data-l]{display:inline-block;width:32%;vertical-align:top}table.vend>tbody>tr.subrow{border:0;padding:0;background:none}table.vend>tbody>tr.subrow>td{display:block;width:100%}}
 table.vtab{width:100%;border-collapse:collapse;font-size:13px}table.vtab th{text-align:left;font-size:11px;padding:6px 6px;white-space:nowrap}table.vtab td{padding:8px 6px;border-top:1px solid #e2e8f0;vertical-align:top}table.vtab td.num{text-align:right;white-space:nowrap}table.vtab tr.clic>td:first-child b{color:#0E7490;text-decoration:underline}
-table.vtab.sub{font-size:12px;min-width:520px}table.vtab.sub td.num{text-align:left}
+table.vtab.sub{font-size:12px;min-width:520px}
 table.vtab.sub td.num{white-space:normal;min-width:70px}table.vtab.sub{min-width:430px}
