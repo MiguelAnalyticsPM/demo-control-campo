@@ -130,3 +130,31 @@ nav.tabs{padding-bottom:env(safe-area-inset-bottom)}
 
 /* App instalada en iPhone: el sistema difumina unos píxeles bajo la barra de estado; se deja aire para que no tape el primer texto */
 @media (display-mode: standalone){header.h{padding-top:46px}.login{padding-top:64px}}
+
+/* Más aire en pantallas chicas (panel del gerente en el celular) */
+@media (max-width:700px){
+  body{font-size:15px}
+  .pad{padding:16px;gap:16px}
+  .box{padding:16px}
+  .q-row{padding:13px 0;font-size:14.5px}
+  .item{padding:16px 0}
+  .item .row{flex-wrap:wrap;gap:12px}
+  .item .acts{width:100%;flex-wrap:wrap;gap:10px}
+  .item .acts .out{height:40px;padding:0 14px;border:1px solid var(--edge);border-radius:6px}
+  .gtabs button{padding:14px 16px;font-size:15px}
+  .fbar{gap:12px;padding:12px 14px}
+  .fbar .seg{width:100%}
+  .fbar .btn{flex:1}
+  .kpis{grid-template-columns:1fr 1fr}
+  .kpis>div{padding:14px 16px;border-bottom:1px solid var(--line)}
+  table{font-size:14px}
+  table.cards thead{display:none}
+  table.cards,table.cards tbody,table.cards tr,table.cards td{display:block;width:100%}
+  table.cards tr{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:12px;background:#fff}
+  table.cards td{border:0;padding:4px 0}
+  table.cards td[data-l]::before{content:attr(data-l);display:block;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--mut);margin-top:4px}
+  .box .scroll{margin:0 -4px}
+  table.cards td[data-l="Vendedor"],table.cards td[data-l="Fecha y hora"],table.cards td[data-l="Venta"]{display:inline-block;width:32%;vertical-align:top}
+  table.cards td[data-l="Vendedor"]{width:30%}
+  table.cards td[data-l="Fecha y hora"]{width:38%}
+}

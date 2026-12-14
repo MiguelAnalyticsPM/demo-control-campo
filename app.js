@@ -72,7 +72,7 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b16';
+var VERSION = '13-dic b17';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -519,7 +519,7 @@ function panelVisitas() {
   var vs = visitasFiltradas();
   var rows = vs.map(function (v) {
     var p = pdvById(v.pdv);
-    return '<tr class="clic" data-act="sel" data-id="' + v.id + '"><td><b>' + esc(p.name) + '</b><br><span class="note">' + esc(p.distrito) + ' · ' + esc(zonaTxt(p.zona)) + ' · ' + esc(p.cadena) + '</span></td><td>' + esc(v.vend) + '</td><td class="num">' + fechaTxt(v.ts) + ' ' + hhmm(v.ts) + '</td><td>' + (!atendida(v) ? '<span class="st">No visitado</span>' : (v.venta === 'Sí' ? '<span class="st ok">Con venta</span>' : '<span class="st w">Sin venta</span>')) + '</td><td>' + (!atendida(v) ? esc(v.motivo) : (v.nv.length ? esc(v.nv.concat(v.otro ? [v.otro] : []).join(', ')) : '<span class="note">—</span>')) + '</td></tr>';
+    return '<tr class="clic" data-act="sel" data-id="' + v.id + '"><td><b>' + esc(p.name) + '</b><br><span class="note">' + esc(p.distrito) + ' · ' + esc(zonaTxt(p.zona)) + ' · ' + esc(p.cadena) + '</span></td><td data-l="Vendedor">' + esc(v.vend) + '</td><td class="num" data-l="Fecha y hora">' + fechaTxt(v.ts) + ' ' + hhmm(v.ts) + '</td><td data-l="Venta">' + (!atendida(v) ? '<span class="st">No visitado</span>' : (v.venta === 'Sí' ? '<span class="st ok">Con venta</span>' : '<span class="st w">Sin venta</span>')) + '</td><td data-l="Motivo">' + (!atendida(v) ? esc(v.motivo) : (v.nv.length ? esc(v.nv.concat(v.otro ? [v.otro] : []).join(', ')) : '<span class="note">—</span>')) + '</td></tr>';
   }).join('') || '<tr><td colspan="5" class="note">No hay visitas con estos filtros.</td></tr>';
   var det = '';
   var v = ui.sel ? visitasTodas().filter(function (x) { return String(x.id) === String(ui.sel); })[0] : null;
@@ -535,7 +535,7 @@ function panelVisitas() {
       '<div class="thumbs" style="margin-top:10px">' + (v.fotos.map(function (f, i) { return '<div class="th big">' + fotoTile(f, v.fotosFull && v.fotosFull[i]) + '</div>'; }).join('') || '<span class="note">Sin fotos.</span>') + '</div></div>';
   }
   return filtros(true) + '<div class="note">' + vs.length + ' visita(s). Toca una fila para ver el detalle de esa tienda.</div>' +
-    '<div class="box"><div class="scroll"><table><thead><tr><th>Punto</th><th>Vendedor</th><th>Fecha y hora</th><th>Venta</th><th>Motivo (no venta o no visita)</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' + det;
+    '<div class="box"><div class="scroll"><table class="cards"><thead><tr><th>Punto</th><th>Vendedor</th><th>Fecha y hora</th><th>Venta</th><th>Motivo (no venta o no visita)</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' + det;
 }
 
 function panelFotos() {
