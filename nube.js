@@ -113,6 +113,13 @@ var Nube = (function () {
     var pf = await sb.from('perfiles').select('*').eq('id', user.id).single();
     if (pf.error) throw pf.error;
     me = pf.data; api.me = me; org = me.org_id; api.org = org;
+    if (me.rol === 'dueno') {
+      api.paso = 'dueno';
+      var oo = await todas(function () { return sb.from('organizaciones').select('*').order('nombre'); }), cc = await todas(function () { return sb.from('cuentas').select('*').order('nombre'); });
+      S.dueno = { orgs: oo.map(function (o) { return { id: o.id, nombre: o.nombre, cuentas: cc.filter(function (c) { return c.org_id === o.id; }).map(function (c) { return { id: c.id, n: c.nombre, hab: c.habilitada !== false, perm: Object.assign({ analitica: true, excel: true, fotos: true }, c.permisos || {}) }; }) }; }) };
+      USERS.length = 0; USERS.push({ email: user.email, name: me.nombre, role: me.rol });
+      S.user = user.email; api.modoOffline = false; return;
+    }
     api.paso = 'datos';
     var q = function (t) { return todas(function () { return sb.from(t).select('*').order('id'); }); };
     var R = await Promise.all([q('cuentas'), q('perfiles'), q('marcas'), q('objetivos'), q('datos_adicionales'), q('puntos'), q('ruta_puntos'), q('config_venta').catch(function () { return []; })]);
@@ -128,6 +135,7 @@ var Nube = (function () {
     cfg.objetivos.forEach(function (it) { known.objetivos[it._id] = sig('objetivos', it); });
     extras.forEach(function (x) { cfg.extras.push({ _id: x.id, n: x.nombre, cliente: CU[x.cuenta_id], tipo: x.tipo, alcance: x.alcance, opciones: x.opciones || [], foto: !!x.con_foto, obligatorio: !!x.obligatorio, excepto: x.excepto || [] }); });
     cfg.extras.forEach(function (it) { known.datos_adicionales[it._id] = sig('datos_adicionales', it); });
+    cfg.cuentas = {}; cuentas.forEach(function (c) { cfg.cuentas[c.nombre] = { hab: c.habilitada !== false, perm: Object.assign({ analitica: true, excel: true, fotos: true }, c.permisos || {}) }; });
     cfg.venta = {}; known.venta = {};
     (R[7] || []).forEach(function (r) { var c = CU[r.cuenta_id]; if (c) { cfg.venta[c] = { motivos: r.motivos || [], monto: r.pedir_monto !== false, unid: r.pedir_unidades !== false }; known.venta[c] = JSON.stringify(cfg.venta[c]); } });
     S.cfg = cfg; api.snap = snapshot();
@@ -154,6 +162,16 @@ var Nube = (function () {
     await api.refrescar(true);
     iniciarTimer();
     api.sincronizar();
+  };
+
+  api.duenoSet = async function (c) {
+    var r = await sb.from('cuentas').update({ habilitada: !!c.hab, permisos: c.perm }).eq('id', c.id);
+    if (r.error) { toast(err(r.error)); await api.cargar({ id: me.id, email: USERS[0].email }); render(); } else toast('Guardado');
+  };
+  api.duenoAdd = async function (o, nombre) {
+    var r = await sb.from('cuentas').insert({ id: uuid(), org_id: o.id, nombre: nombre });
+    if (r.error) toast(err(r.error)); else { toast('Cuenta agregada'); await api.cargar({ id: me.id, email: USERS[0].email }); }
+    render();
   };
 
   /* ----- Leer visitas ----- */

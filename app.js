@@ -4,7 +4,8 @@
    La seguridad real y el guardado en la nube llegan con Supabase (bloque 3). */
 var USERS = [
   { email: 'ana@demo.pe', pass: 'demo2026', name: 'Ana P.', role: 'vendedor' },
-  { email: 'gerente@demo.pe', pass: 'demo2026', name: 'Gerente', role: 'gerente' }
+  { email: 'gerente@demo.pe', pass: 'demo2026', name: 'Gerente', role: 'gerente' },
+  { email: 'dueno@demo.pe', pass: 'demo2026', name: 'Dueño de la plataforma', role: 'dueno' }
 ];
 /* Puntos de la ruta de Ana */
 var PUNTOS = [
@@ -72,8 +73,12 @@ function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objet
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 function vcfg(c) { var v = ((S.cfg || {}).venta || {})[c] || {}; return { motivos: (v.motivos && v.motivos.length ? v.motivos : NOVENTA.slice(0, -1)), monto: v.monto !== false, unid: v.unid !== false }; }
+var PERM0 = { analitica: true, excel: true, fotos: true };
+function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab: x.hab !== false, perm: Object.assign({}, PERM0, x.perm || {}) }; }
+function cuentaOff(c) { return !!c && !cInfo(c).hab; }
+function perm(k) { var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '13-dic b25';
+var VERSION = '13-dic b26';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -518,7 +523,7 @@ function panelResumen() {
   }).join('');
   return filtros(false) + '<div class="kpis">' + kpis + '</div>' + ausBox +
     '<div class="box"><span class="lbl">Tarjeta por vendedor</span><div class="scroll"><table><thead><tr><th>Vendedor</th><th>Estado hoy</th><th>Visitas</th><th>No visitados</th><th>Con venta</th><th>Tiempo en tienda</th><th>Última visita</th></tr></thead><tbody>' + (vend || '<tr><td colspan="7" class="note">Sin personal con estos filtros.</td></tr>') + '</tbody></table></div></div>' +
-    '<div class="box"><div class="row" style="flex-wrap:wrap"><span class="lbl">Analítica por marca y ' + (porD ? 'distrito' : 'zona') + '</span><div class="yn"><button data-act="por" data-v="zona"' + (porD ? ' aria-pressed="false"' : ' class="on" aria-pressed="true"') + '>Por zona</button><button data-act="por" data-v="distrito"' + (porD ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>Por distrito</button></div></div><div class="scroll"><table><thead><tr><th>' + (porD ? 'Distrito' : 'Zona') + '</th>' + head + '</tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+    (!perm('analitica') ? '<div class="box"><span class="note">La analítica por marca y zona no está incluida en tu plan. Pídela a tu asesor.</span></div>' : '<div class="box"><div class="row" style="flex-wrap:wrap"><span class="lbl">Analítica por marca y ' + (porD ? 'distrito' : 'zona') + '</span><div class="yn"><button data-act="por" data-v="zona"' + (porD ? ' aria-pressed="false"' : ' class="on" aria-pressed="true"') + '>Por zona</button><button data-act="por" data-v="distrito"' + (porD ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>Por distrito</button></div></div><div class="scroll"><table><thead><tr><th>' + (porD ? 'Distrito' : 'Zona') + '</th>' + head + '</tr></thead><tbody>' + rows + '</tbody></table></div></div>');
 }
 
 function visExc(v) {
@@ -670,7 +675,7 @@ function panelForm() {
 
 function clienteView(u) {
   var vs = visitasTodas().filter(function (v) { return atendida(v) && dkey(v.ts) === hoy(); });
-  var cards = S.cfg.clientes.map(function (c) {
+  var cards = S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }).map(function (c) {
     var ms = S.cfg.marcas.filter(function (m) { return m.cliente === c; }).map(function (m) { return m.n; });
     var n = vs.filter(function (v) { return cliV(v.vend) === c; }).length, vn = VENDS.filter(function (v) { return v.cli === c; }).map(function (v) { return v.n; }).join(', ');
     return '<button class="li" data-act="elegircli" data-c="' + esc(c) + '"><div><b>' + esc(c) + '</b><span class="note">' + (ms.length ? ms.map(esc).join(', ') : 'Sin marcas todavía') + '</span><span class="note">Vendedores: ' + esc(vn || 'sin asignar') + ' · ' + n + ' visitas hoy</span></div><span class="st">Entrar</span></button>';
@@ -678,22 +683,42 @@ function clienteView(u) {
   el('<header class="h"><div class="row"><b>Panel del gerente</b><button class="out" data-act="salir">Cerrar sesión</button></div><span class="note">' + esc(u.name) + '</span></header>' +
     '<main class="m"><div class="pad"><div><h1 style="font-size:22px">¿Con qué cuenta quieres trabajar?</h1><p class="note" style="margin:4px 0 0">Cada cuenta tiene su portafolio de marcas y su propio equipo de vendedores. Puedes cambiar de cuenta cuando quieras.</p></div>' +
     '<div class="box" style="padding:0">' + cards + '<button class="li" data-act="elegircli" data-c="*"><div><b>Todas las cuentas</b><span class="note">Ver todas las marcas juntas</span></div><span class="st">Entrar</span></button></div>' +
-    '<div class="box"><span class="lbl">Agregar cuenta</span><div class="q-row first"><input id="ncl" class="txt" style="width:62%" placeholder="Nombre de la cuenta"><button class="btn g" style="width:auto;padding:0 14px" data-act="addcli">Agregar</button></div></div></div></main>');
+    '<p class="note">Para agregar una cuenta o cambiar permisos, contacta a tu asesor.</p></div></main>');
 }
 function gerenteView(u) {
   if (!ui.cliente) return clienteView(u);
-  var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas'], ['fotos', 'Fotos'], ['form', 'Formularios']];
+  var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas']].concat(perm('fotos') ? [['fotos', 'Fotos']] : [], [['form', 'Formularios']]);
+  if (ui.gtab === 'fotos' && !perm('fotos')) ui.gtab = 'resumen';
   var body = ui.gtab === 'visitas' ? panelVisitas() : (ui.gtab === 'fotos' ? panelFotos() : (ui.gtab === 'form' ? panelForm() : panelResumen()));
-  el('<header class="h"><div class="row"><b>Panel del gerente</b><span class="acts">' + (CLOUD ? '<button class="out" data-act="refrescar">Actualizar</button>' : '') + (DL.mode ? '<button class="btn g" data-act="exportar" style="width:auto;height:38px;padding:0 14px">Exportar a Excel</button>' : '') + '<button class="out" data-act="salir">Cerrar sesión</button></span></div>' +
+  el('<header class="h"><div class="row"><b>Panel del gerente</b><span class="acts">' + (CLOUD ? '<button class="out" data-act="refrescar">Actualizar</button>' : '') + (DL.mode && perm('excel') ? '<button class="btn g" data-act="exportar" style="width:auto;height:38px;padding:0 14px">Exportar a Excel</button>' : '') + '<button class="out" data-act="salir">Cerrar sesión</button></span></div>' +
     '<span class="note">' + u.name + ' · ' + new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · ' + (CLOUD ? 'datos en la nube, se actualizan solos cada minuto' : 'datos de ejemplo + lo que registre Ana P.') + '. El Excel respeta los filtros activos.</span><div class="row"><span class="note">Cuenta: <b>' + esc(ui.cliente === '*' ? 'Todas las cuentas' : ui.cliente) + '</b></span><button class="out" data-act="cambiarcli">Cambiar de cuenta</button></div></header>' +
     '<nav class="gtabs" aria-label="Secciones del panel">' + tabs.map(function (t) { return '<button data-gtab="' + t[0] + '"' + (ui.gtab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav>' +
     '<main class="m"><div class="pad">' + body + '</div></main>', true);
 }
 
+function duenoOrgs() {
+  if (CLOUD && S.dueno) return S.dueno.orgs;
+  S.cfg.cuentas = S.cfg.cuentas || {};
+  return [{ id: 'local', nombre: 'Empresa demo', cuentas: S.cfg.clientes.map(function (c) { var i = cInfo(c); return { id: c, n: c, hab: i.hab, perm: i.perm }; }) }];
+}
+function duenoView(u) {
+  var PL = [['analitica', 'Analítica'], ['excel', 'Excel'], ['fotos', 'Fotos']];
+  var orgs = duenoOrgs().map(function (o, oi) {
+    return '<div class="box"><span class="lbl">' + esc(o.nombre) + '</span>' + (o.cuentas.map(function (c) {
+      return '<div class="item"><div class="row"><b>' + esc(c.n) + '</b><button class="out" data-act="dhab" data-o="' + oi + '" data-id="' + esc(c.id) + '">' + (c.hab ? 'Habilitada ✓ · Pausar' : 'Pausada · Habilitar') + '</button></div>' +
+        '<div class="note" style="margin-top:6px">' + PL.map(function (p) { return '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:14px"><input type="checkbox" data-act="dperm" data-o="' + oi + '" data-id="' + esc(c.id) + '" data-k="' + p[0] + '"' + (c.perm[p[0]] ? ' checked' : '') + '> ' + p[1] + '</label>'; }).join('') + '</div></div>';
+    }).join('') || '<span class="note">Sin cuentas.</span>') +
+      '<div class="q-row"><input id="dnc_' + oi + '" class="txt" style="width:62%" placeholder="Nueva cuenta"><button class="btn g" style="width:auto;padding:0 14px" data-act="dadd" data-o="' + oi + '">Agregar</button></div></div>';
+  }).join('');
+  el('<header class="h"><div class="row"><b>Vista del dueño</b><span class="acts"><button class="out" data-act="salir">Cerrar sesión</button></span></div><span class="note">' + esc(u.name) + '. Aquí habilitas o pausas cuentas y decides qué incluye cada una según lo que paga.</span></header><main class="m"><div class="pad">' + orgs + '</div></main>');
+}
+
 function render() {
   var u = USERS.filter(function (x) { return x.email === S.user; })[0];
   if (!u) return loginView();
+  if (u.role === 'dueno') return duenoView(u);
   if (u.role === 'gerente') return gerenteView(u);
+  if (cuentaOff(miCli())) return el('<header class="h"><div class="row"><b>Cuenta no habilitada</b><button class="out" data-act="salir">Cerrar sesión</button></div></header><main class="m"><div class="pad"><div class="box"><p>Tu cuenta (' + esc(miCli()) + ') está pausada. Contacta a tu gerente o asesor.</p></div></div></main>');
   vendedorView(u);
 }
 
@@ -825,6 +850,21 @@ document.addEventListener('click', function (e) {
     }
     if (E.t === 'm') it2.cat = (E.cat || '').trim();
     it2.n = nn; ui.ed = null; save(); toast('Cambios guardados');
+  }
+  else if (a === 'dhab' || a === 'dperm' || a === 'dadd') {
+    var oo = duenoOrgs()[+b.dataset.o];
+    if (a === 'dadd') {
+      var dn = document.getElementById('dnc_' + b.dataset.o), nm2 = dn ? dn.value.trim() : '';
+      if (!nm2) { toast('Escribe el nombre de la cuenta'); return; }
+      if (oo.cuentas.some(function (c) { return c.n === nm2; })) { toast('Ya existe'); return; }
+      if (CLOUD) { Nube.duenoAdd(oo, nm2); return; }
+      S.cfg.clientes.push(nm2); OBJ0.forEach(function (n) { S.cfg.objetivos.push({ n: n, cliente: nm2, excepto: [] }); }); save(); toast('Cuenta agregada');
+    } else {
+      var cc = oo.cuentas.filter(function (c) { return String(c.id) === b.dataset.id; })[0]; if (!cc) return;
+      if (a === 'dhab') cc.hab = !cc.hab; else cc.perm[b.dataset.k] = !!b.checked;
+      if (CLOUD) Nube.duenoSet(cc);
+      else { S.cfg.cuentas = S.cfg.cuentas || {}; S.cfg.cuentas[cc.n] = { hab: cc.hab, perm: cc.perm }; save(); }
+    }
   }
   else if (a === 'ventasave') {
     var cv = b.dataset.c, vi = S.cfg.clientes.indexOf(cv), vt = document.getElementById('vtxt_' + vi);
