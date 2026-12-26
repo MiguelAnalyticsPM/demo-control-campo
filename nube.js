@@ -254,7 +254,7 @@ var Nube = (function () {
     if (api.refrescando) return; api.refrescando = true;
     try {
       var vendedor = me.rol !== 'gerente';
-      var vs = await api.leer(vendedor ? 30 : 31, vendedor);
+      var vs = await api.leer(31, vendedor);
       var au = await sb.from('ausencias').select('*').gte('fecha', fecha(Date.now())).order('id');
       api.aus = {}; (au.data || []).forEach(function (a) { api.aus[PN[a.vendedor_id] || '?'] = a.motivo; });
       if (vendedor) {
@@ -265,6 +265,7 @@ var Nube = (function () {
         S.visitas.forEach(function (v) { if (v.aus) return; if (atendida(v)) S.hechas.push(v.pdv); else S.just[v.pdv] = v.motivo; });
         if (api.aus[me.nombre]) S.ausente = api.aus[me.nombre];
         (S.colaA || []).forEach(function (a) { if (a.fecha === hoy()) S.ausente = a.motivo; });
+        api.mias = vs.map(function (v) { return { ts: v.ts, vend: v.vend, venta: v.venta, monto: v.monto }; });
         api.ult = {};
         vs.slice().sort(function (a, b) { return a.ts - b.ts; }).forEach(function (v) {
           if (!atendida(v)) return;

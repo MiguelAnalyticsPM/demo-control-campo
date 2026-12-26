@@ -68,7 +68,7 @@ var CFG0 = {
 };
 var OBJ0 = ['Revisar la exhibición de las marcas', 'Verificar stock y quiebres', 'Registrar precios en tienda', 'Ofrecer y registrar la venta'];
 CFG0.clientes.forEach(function (c) { OBJ0.forEach(function (n) { CFG0.objetivos.push({ n: n, cliente: c, excepto: [] }); }); });
-CFG0.metas = { 'Cuenta Alfa': { cob: 85, pv: 45, expo: 80, monto: 450, mes: 26000 }, 'Cuenta Beta': { cob: 85, pv: 45, mes: 30000 } };
+CFG0.metas = { 'Cuenta Alfa': { cob: 85, pv: 45, expo: 80, monto: 450, mes: 26000, vend: { 'Ana P.': { mes: 11000 }, 'Carlos M.': { mes: 8000, expo: 75 }, 'Luis R.': { mes: 7000, cob: 80 } } }, 'Cuenta Beta': { cob: 85, pv: 45, mes: 30000, vend: { 'Diana T.': { mes: 16000 }, 'Jorge Q.': { mes: 14000 } } } };
 /* Los canales los habilita el dueño en cada cuenta: se cotizan aparte. El gerente solo elige entre ellos */
 var CANALES0 = ['Farmacias independientes', 'Cadenas de farmacias', 'Autoservicios', 'Mayorista', 'Bodegas'];
 CFG0.cuentas = {}; CFG0.clientes.forEach(function (c) { CFG0.cuentas[c] = { perm: { analitica: true, canales: CANALES0.slice() } }; });
@@ -139,14 +139,14 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b57';
+var VERSION = '26-dic b58';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 function copia(o) { return JSON.parse(JSON.stringify(o)); }
 function seed() { return { cola: [], colaA: [], user: null, started: false, startedAt: null, hechas: [], just: {}, ausente: null, geo: {}, cfg: copia(CFG0), visitas: [], ult: {} }; }
 function load() {
-  try { var r = localStorage.getItem(KEY); if (r) { r = r.replace(/Cliente (Alfa|Beta)/g, 'Cuenta $1'); var o = JSON.parse(r); o.cfg = o.cfg || copia(CFG0); o.cfg.extras = o.cfg.extras || []; if (!o.cfg.metas) o.cfg.metas = copia(CFG0.metas); else if (o.cfg.metas['Cuenta Alfa'] && !('mes' in o.cfg.metas['Cuenta Alfa'])) o.cfg.metas['Cuenta Alfa'].mes = CFG0.metas['Cuenta Alfa'].mes; if (!o.cfg.metas['Cuenta Beta']) o.cfg.metas['Cuenta Beta'] = copia(CFG0.metas['Cuenta Beta']); o.cfg.clientes = o.cfg.clientes || ['Cuenta Alfa', 'Cuenta Beta']; o.cfg.marcas.forEach(function (m) { if (!m.cliente) m.cliente = m.n === 'Marca C' ? 'Cuenta Beta' : 'Cuenta Alfa'; }); o.cfg.extras.forEach(function (x) { if (!x.cliente) x.cliente = o.cfg.clientes[0]; }); if (!(o.cfg.d > 1)) { o.cfg.d = 2; o.cfg.cuentas = Object.assign({}, o.cfg.cuentas); o.cfg.clientes.forEach(function (c) { if (CFG0.cuentas[c]) { o.cfg.cuentas[c] = Object.assign({}, o.cfg.cuentas[c]); o.cfg.cuentas[c].perm = Object.assign({}, o.cfg.cuentas[c].perm, { canales: CANALES0.slice() }); o.cfg.metas[c] = Object.assign({}, o.cfg.metas[c], { canal: copia(CFG0.metas[c].canal) }); } }); delete o.cfg.canalPto; } if (o.cfg.objetivos.some(function (m) { return !m.cliente; })) { var oo = o.cfg.objetivos; o.cfg.objetivos = []; o.cfg.clientes.forEach(function (c) { oo.forEach(function (m) { o.cfg.objetivos.push({ n: m.n, cliente: c, excepto: (m.excepto || []).slice() }); }); }); } o.geo = o.geo || {}; if (!o.cfg.d) { o.cfg.d = 1; if (!o.cfg.marcas.some(function (m) { return m.n === 'Marca D'; })) o.cfg.marcas.push({ n: 'Marca D', cliente: 'Cuenta Beta', excepto: [] }); } o.visitas = o.visitas || []; o.ult = o.ult || {}; return o; } } catch (e) {}
+  try { var r = localStorage.getItem(KEY); if (r) { r = r.replace(/Cliente (Alfa|Beta)/g, 'Cuenta $1'); var o = JSON.parse(r); o.cfg = o.cfg || copia(CFG0); o.cfg.extras = o.cfg.extras || []; if (!o.cfg.metas) o.cfg.metas = copia(CFG0.metas); else if (o.cfg.metas['Cuenta Alfa'] && !('mes' in o.cfg.metas['Cuenta Alfa'])) o.cfg.metas['Cuenta Alfa'].mes = CFG0.metas['Cuenta Alfa'].mes; if (!o.cfg.metas['Cuenta Beta']) o.cfg.metas['Cuenta Beta'] = copia(CFG0.metas['Cuenta Beta']); ['Cuenta Alfa', 'Cuenta Beta'].forEach(function (c) { if (o.cfg.metas[c] && !o.cfg.metas[c].vend) o.cfg.metas[c].vend = copia(CFG0.metas[c].vend); }); o.cfg.clientes = o.cfg.clientes || ['Cuenta Alfa', 'Cuenta Beta']; o.cfg.marcas.forEach(function (m) { if (!m.cliente) m.cliente = m.n === 'Marca C' ? 'Cuenta Beta' : 'Cuenta Alfa'; }); o.cfg.extras.forEach(function (x) { if (!x.cliente) x.cliente = o.cfg.clientes[0]; }); if (!(o.cfg.d > 1)) { o.cfg.d = 2; o.cfg.cuentas = Object.assign({}, o.cfg.cuentas); o.cfg.clientes.forEach(function (c) { if (CFG0.cuentas[c]) { o.cfg.cuentas[c] = Object.assign({}, o.cfg.cuentas[c]); o.cfg.cuentas[c].perm = Object.assign({}, o.cfg.cuentas[c].perm, { canales: CANALES0.slice() }); o.cfg.metas[c] = Object.assign({}, o.cfg.metas[c], { canal: copia(CFG0.metas[c].canal) }); } }); delete o.cfg.canalPto; } if (o.cfg.objetivos.some(function (m) { return !m.cliente; })) { var oo = o.cfg.objetivos; o.cfg.objetivos = []; o.cfg.clientes.forEach(function (c) { oo.forEach(function (m) { o.cfg.objetivos.push({ n: m.n, cliente: c, excepto: (m.excepto || []).slice() }); }); }); } o.geo = o.geo || {}; if (!o.cfg.d) { o.cfg.d = 1; if (!o.cfg.marcas.some(function (m) { return m.n === 'Marca D'; })) o.cfg.marcas.push({ n: 'Marca D', cliente: 'Cuenta Beta', excepto: [] }); } o.visitas = o.visitas || []; o.ult = o.ult || {}; return o; } } catch (e) {}
   return seed();
 }
 var S = load();
@@ -541,7 +541,7 @@ function vendedorView(u) {
       ? '<div class="start"><b>Ausencia registrada</b><span class="note">Motivo: ' + esc(S.ausente) + '. Tu gerente ya lo ve en su panel.</span><button class="btn g" data-act="noaus">Quitar ausencia</button></div>'
       : (S.started ? '' : '<div class="start"><b>Tu ruta de hoy</b><span class="note">' + total + ' puntos de venta. Inicia la jornada para empezar a visitar.</span><button class="btn" data-act="start">Iniciar jornada</button>' +
         (ui.ausOpen ? '' : '<button class="out" data-act="ausop">No podré trabajar hoy</button>') + '</div>' + (ui.ausOpen ? '<div class="pad" style="padding-bottom:0">' + motivoBox('aus', AUS, 'Motivo de tu ausencia') + '</div>' : ''));
-    body = start + PUNTOS.map(function (p) {
+    body = start + miCuota() + PUNTOS.map(function (p) {
       var chip = S.hechas.indexOf(p.id) >= 0 ? '<span class="st ok">Hecha</span>' : (S.just[p.id] ? '<span class="st j">Justificada</span>' : (S.ausente ? '<span class="st w">No visitado</span>' : ''));
       return '<button class="li" data-act="punto" data-id="' + p.id + '"' + (S.started && !S.ausente ? '' : ' disabled') + '><div><b>' + esc(p.name) + '</b><span class="note">' + esc(p.addr) + ' · ' + p.hora + '</span></div>' + chip + '</button>';
     }).join('') + (CLOUD ? '' : '<div class="pad"><button class="out" data-act="reset">Reiniciar datos de la demo</button></div>');
@@ -734,12 +734,13 @@ function selOrden(t, cols, def, siempre) {
 /* En celular no hay títulos de columna: las metas van en una línea */
 function lineaMetas(l) { l = l.filter(function (x) { return x[1]; }); return l.length ? '<p class="note lmet">Meta: ' + l.map(function (x) { return esc(x[0]) + '\u00a0' + x[1]; }).join(' · ') + '</p>' : ''; }
 function titOrden(tit, sel) { return '<div class="row"><h3>' + tit + '</h3>' + sel + '</div>'; }
-function tablaPeriodo(tit, t, filas, cif, avatar, cab) {
+function tablaPeriodo(tit, t, filas, cif, avatar, cab, P) {
   var cols = [['n', cab, function (r) { return r.n; }]].concat(cif), def = cif[0] && cif[0][0] === 'mes' ? 'Más vendido primero' : 'Orden inicial', varias = filas.length > 1; filas = ordenar(t, filas, cols);
   var mx = filas.reduce(function (s, r) { return Math.max(s, r.monto); }, 0), G = metasDe(cuentaRep()), vis = cif.filter(function (c) { return c[0] !== 'mes'; }), hay = cif.length > vis.length;
   return titOrden(tit, varias ? selOrden(t, cols, def) : '') + lineaMetas(vis.map(function (c) { return [c[1], G[c[0]] ? G[c[0]] + '%' : '']; })) + '<div class="tp' + (hay ? '' : ' sinm') + '" style="--n:' + vis.length + '"><div class="tpr tph">' + cabOrden(t, cols, cols[0]) + (hay ? cabOrden(t, cols, cif[0]) : '') + vis.map(function (c) { return cabOrden(t, cols, c, true, G[c[0]] ? G[c[0]] + '%' : ''); }).join('') + '</div>' + filas.map(function (r) {
-    return '<div class="tpr"><span class="tp-n">' + (avatar ? '<i class="pin" style="background:' + colorV(r.n) + '">' + esc(iniciales(r.n)) + '</i>' : '') + '<b>' + esc(r.n) + '</b></span>' + (hay ? '<span class="tp-m"><b>' + soles(r.monto) + '</b><span class="ve-b"><u style="width:' + (mx ? r.monto * 100 / mx : 0) + '%"></u></span></span>' : '') +
-      vis.map(function (c) { var v = c[2](r); return '<span class="n tx ' + estMeta(v, (avatar ? metasDe(cliV(r.n)) : G)[c[0]]) + '"><small>' + c[1] + '</small>' + cifTxt(c[0], v) + '</span>'; }).join('') + '</div>';
+    var g = avatar ? metasVend(r.n) : G, cu = avatar && g.mes ? g.mes * (P.t ? 3 : 1) : 0;
+    return '<div class="tpr"><span class="tp-n">' + (avatar ? '<i class="pin" style="background:' + colorV(r.n) + '">' + esc(iniciales(r.n)) + '</i>' : '') + '<b>' + esc(r.n) + '</b></span>' + (hay ? '<span class="tp-m"><b>' + soles(r.monto) + '</b>' + (cu ? '<span class="note"> de ' + Number(cu).toLocaleString('es-PE') + '</span><span class="kb"><u class="' + estMeta(r.monto, cu * P.avance) + '" style="width:' + Math.min(100, r.monto * 100 / cu) + '%"></u><s style="left:' + P.avance * 100 + '%"></s></span>' : '<span class="ve-b"><u style="width:' + (mx ? r.monto * 100 / mx : 0) + '%"></u></span>') + '</span>' : '') +
+      vis.map(function (c) { var v = c[2](r); return '<span class="n tx ' + estMeta(v, g[c[0]]) + '"><small>' + c[1] + '</small>' + cifTxt(c[0], v) + (avatar && g[c[0]] && g[c[0]] !== G[c[0]] ? '<q>meta ' + g[c[0]] + '%</q>' : '') + '</span>'; }).join('') + '</div>';
   }).join('') + '</div>';
 }
 /* Línea por semana o por mes, con la meta punteada. El tramo en curso va punteado porque todavía no termina */
@@ -783,7 +784,7 @@ function panelResumen() {
     return '<div><div class="rk-l"><span>' + c[1] + '</span>' + pastilla(e) + '</div><b>' + cifTxt(c[0], v) + '</b>' + (tope ? '<div class="kb"><u class="' + e + '" style="width:' + Math.min(100, (v || 0) * 100 / tope) + '%"></u>' + (m ? '<s style="left:' + Math.min(100, va * 100 / tope) + '%"></s>' : '') + '</div>' : '') + '<span class="note">' + (m ? 'Meta ' + cifTxt(c[0], m) : 'Sin meta') + '</span></div>';
   }).join('');
   return bar + (cif.length ? '<div class="kg">' + cards + '</div><div class="rg"><div class="box"><div class="row"><h3>' + (P.t ? 'Por mes' : 'Por semana') + '</h3>' + (metaDe(act[0]) ? '<span class="note gl"><s></s>' + (act[0] === 'mes' ? 'Meta ' + (P.t ? 'del trimestre ' : 'del mes ') + cifTxt(act[0], metaDe(act[0])) : 'Meta') + '</span>' : '') + '</div><div class="chs">' + cif.map(function (c) { return '<button data-act="rcif" data-v="' + c[0] + '"' + (c === act ? ' class="on" aria-pressed="true"' : '') + '>' + c[1] + '</button>'; }).join('') + '</div>' + graficoPeriodo(P, D, act, metaDe(act[0])) + '</div>' +
-    '<div class="box">' + tablaPeriodo('Vendedores', 'vend', D.vend, cif, true, 'Vendedor') + '</div><div class="box">' + tablaPeriodo('Canales', 'canal', D.canal, cif, false, 'Canal') + '</div>' : '<div class="rg">') +
+    '<div class="box">' + tablaPeriodo('Vendedores', 'vend', D.vend, cif, true, 'Vendedor', P) + '</div><div class="box">' + tablaPeriodo('Canales', 'canal', D.canal, cif, false, 'Canal', P) + '</div>' : '<div class="rg">') +
     '<div class="box"><h3>Quiebres por marca</h3>' + (D.marcas.length ? D.marcas.map(function (m) { var q = pct(m.q, m.c); return '<div class="qm" title="' + esc(m.q + ' de ' + m.c + ' revisiones') + '"><b>' + esc(m.n) + '</b><span class="ve-b"><u style="width:' + q + '%"></u></span><b>' + q + '%</b></div>'; }).join('') : '<p class="note">No se revisaron marcas.</p>') + '</div></div>';
 }
 /* ---------- Resumen de un canal, con lo que se mide en él ---------- */
@@ -1029,10 +1030,25 @@ function imprimirReporte() {
 var EST = { ok: 'Bien', wa: 'Atención', ma: 'Crítico', cu: 'En curso', pa: 'Atender' };
 /* El color sale de la meta que pone cada cuenta; sin meta no hay color */
 var METAS = [['cob', 'Cobertura', 'de la ruta', 100], ['pv', 'Visitas con venta', 'de las visitas', 100], ['expo', 'Exhibición correcta', 'de las tiendas revisadas', 100], ['monto', 'Monto vendido', 'al día, todo el equipo', 0], ['mes', 'Venta del mes', 'en Resumen, todo el equipo', 0]];
+/* Lo que se puede poner por vendedor, en el orden de la tabla */
+var MV = [['mes', 'Venta del mes'], ['cob', 'Cobertura'], ['pv', 'Con venta'], ['expo', 'Exhibición']];
 function metasCfg(c) { return ((S.cfg || {}).metas || {})[c] || {}; }
 function metaOn(c, k) { return (metasCfg(c).off || []).indexOf(k) < 0; }
 /* Metas que cuentan: las apagadas no aplican */
 function metasDe(c) { var m = metasCfg(c), o = {}; METAS.forEach(function (x) { if (m[x[0]] && metaOn(c, x[0])) o[x[0]] = m[x[0]]; }); return o; }
+/* Las de un vendedor: las suyas y, donde no tiene, las del equipo. La venta no se hereda: cada uno tiene su cuota */
+/* Lo que lleva vendido en el mes contra su cuota, para el vendedor */
+function miCuota() {
+  var g = metasVend(yo()).mes; if (!g) return '';
+  var h = new Date(), ini = +new Date(h.getFullYear(), h.getMonth(), 1), dias = new Date(h.getFullYear(), h.getMonth() + 1, 0).getDate(), antes = CLOUD ? Nube.mias || [] : SEEDV.concat(visitasEj(h.getFullYear(), h.getMonth())), hoyK = hoy();
+  var t = antes.filter(function (v) { return v.vend === yo() && dkey(v.ts) !== hoyK; }).concat(S.visitas.filter(function (v) { return CLOUD || !v.vend || v.vend === yo(); })).reduce(function (a, v) { return a + (v.ts >= ini && v.venta === 'Sí' ? Number(v.monto) || 0 : 0); }, 0);
+  return '<div class="start mcu"><div class="row"><span class="note">Vendido este mes</span><span class="note">Tu meta ' + soles(g) + '</span></div><b>' + soles(t) + '</b><span class="kb"><u class="' + estMeta(t, g * h.getDate() / dias) + '" style="width:' + Math.min(100, t * 100 / g) + '%"></u><s style="left:' + h.getDate() * 100 / dias + '%"></s></span></div>';
+}
+function claveV(n) { var v = VENDS.filter(function (x) { return x.n === n; })[0]; return (v && v.id) || n; }
+function metasVend(n) {
+  var c = cliV(n), o = metasDe(c), x = (metasCfg(c).vend || {})[claveV(n)] || {}; delete o.mes;
+  MV.forEach(function (k) { if (x[k[0]] && metaOn(c, k[0])) o[k[0]] = x[k[0]]; }); return o;
+}
 /* Una cifra sale en el reporte si está activada en alguna de las cuentas que se están viendo */
 function seVe(k) { return (cliSel() ? [cliSel()] : S.cfg.clientes).some(function (c) { return metaOn(c, k); }); }
 function cuentaRep() { return cliSel() || (S.cfg.clientes.length === 1 ? S.cfg.clientes[0] : ''); }
@@ -1068,7 +1084,7 @@ function repCierre(dia) {
     ['No visitados', N(T.no), 'con motivo registrado', T.no ? 'pa' : ''],
     ['Fuera de rango', N(T.fu), 'check-ins lejos del punto', T.fu ? 'pa' : '']
   ].filter(function (k) { return !k[4] || seVe(k[4]); }).map(function (k) { return '<div class="rk"><div class="rk-l"><span>' + k[0] + '</span>' + pastilla(k[3]) + '</div><div class="rk-v">' + k[1] + '</div><span class="note">' + k[2] + '</span></div>'; }).join('');
-  var bv = D.filas.slice().sort(function (x, y) { return (y.plan ? y.at / y.plan : 0) - (x.plan ? x.at / x.plan : 0); }).map(function (r) { var p = pct(r.at, r.plan) || 0; return { n: r.n, v: p, txt: p + '%', tip: r.at + ' de ' + r.plan + ' tiendas', e: estCurso(p, metasDe(cliV(r.n)).cob, enCurso && r.pend > 0) }; });
+  var bv = D.filas.slice().sort(function (x, y) { return (y.plan ? y.at / y.plan : 0) - (x.plan ? x.at / x.plan : 0); }).map(function (r) { var p = pct(r.at, r.plan) || 0; return { n: r.n, v: p, txt: p + '%', tip: r.at + ' de ' + r.plan + ' tiendas', e: estCurso(p, metasVend(r.n).cob, enCurso && r.pend > 0) }; });
   var nk = Object.keys(D.nventa).sort(function (a, b) { return D.nventa[b] - D.nventa[a]; }), top = nk.slice(0, 6), resto = nk.slice(6).reduce(function (s, m) { return s + D.nventa[m]; }, 0);
   var bm = top.map(function (m) { return { n: m, v: D.nventa[m], txt: N(D.nventa[m]) }; }); if (resto) bm.push({ n: 'Otros', v: resto, txt: N(resto) });
   var mx = bm.reduce(function (s, b) { return Math.max(s, b.v); }, 0);
@@ -1308,27 +1324,83 @@ function ventaBox() {
   }).join('');
 }
 
+function cajaMeta(id, v, pre, suf, ph, lab, mas) {
+  return '<span class="mdi">' + (pre ? '<i>' + pre + '</i>' : '') + '<input id="' + id + '" type="number" inputmode="numeric" min="1" placeholder="' + (ph || '—') + '" aria-label="' + esc(lab) + '" value="' + esc(v || '') + '"' + (mas || '') + '>' + (suf ? '<i>' + suf + '</i>' : '') + '</span>';
+}
 function metasBox() {
-  var cs = cliSel() ? [cliSel()] : S.cfg.clientes;
-  return cs.map(function (c) {
-    var i = S.cfg.clientes.indexOf(c), m = metasCfg(c);
-    return (cs.length > 1 ? '<div class="note" style="margin:14px 0 8px"><b>' + esc(c) + '</b></div>' : '') + '<div class="mg">' + METAS.map(function (x) {
-      var id = 'mt_' + i + '_' + x[0];
-      return '<div class="mc"><div class="mh"><label for="' + id + '"><b>' + x[1] + '</b><span class="note">' + x[2] + '</span></label><input class="tg" type="checkbox" id="mo_' + i + '_' + x[0] + '" aria-label="Mostrar ' + x[1] + ' en el reporte"' + (metaOn(c, x[0]) ? ' checked' : '') + '></div><label class="mi" for="' + id + '">' + (x[3] ? '' : '<i>S/</i>') + '<input id="' + id + '" type="number" inputmode="numeric" min="1"' + (x[3] ? ' max="' + x[3] + '"' : '') + ' placeholder="—" aria-label="Meta de ' + x[1] + '" value="' + esc(m[x[0]] || '') + '">' + (x[3] ? '<i>%</i>' : '') + '</label></div>';
-    }).join('') + '</div><div class="fsv"><button class="btn" data-act="metasave" data-c="' + esc(c) + '">Guardar</button></div>';
-  }).join('') + '<div class="lg"><span>' + pastilla('ok') + ' llega a la meta</span><span>' + pastilla('wa') + ' desde el 80% de la meta</span><span>' + pastilla('ma') + ' menos que eso</span></div>';
+  var t = ui.mttab === 'c' ? 'c' : 'v', cs = cliSel() ? [cliSel()] : S.cfg.clientes;
+  return '<div class="cnh mtb">' + [['v', 'Por vendedor'], ['c', 'Por canal']].map(function (x) { return '<button data-mttab="' + x[0] + '"' + (x[0] === t ? ' class="on" aria-pressed="true"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' + (t === 'c' ? metasCanalBox() : cs.map(metasVendBox).join(''));
+}
+function metasVendBox(c) {
+  var i = S.cfg.clientes.indexOf(c), m = metasCfg(c), vs = VENDS.filter(function (v) { return v.cli === c; }), col = MV.filter(function (k) { return metaOn(c, k[0]); });
+  var fila = function (nom, id, x, eq) {
+    return '<div class="mtr' + (eq ? ' eq' : '') + '"><b class="mtn">' + (eq ? '' : '<i class="pin" style="background:' + colorV(nom) + '">' + esc(iniciales(nom)) + '</i>') + '<span>' + esc(nom) + '</span></b>' + col.map(function (k) {
+      var mes = k[0] === 'mes';
+      return '<label class="' + (mes ? 'mtq' : '') + '"><small>' + k[1] + '</small>' + cajaMeta(id + k[0], x[k[0]], mes ? 'S/' : '', mes ? '' : '%', eq || mes ? '' : m[k[0]], k[1] + ' de ' + nom, mes ? ' data-cuota="' + i + '"' : ' max="100"') + '</label>';
+    }).join('') + '</div>';
+  };
+  var sw = METAS.slice().sort(function (a, b) { return (b[0] === 'mes') - (a[0] === 'mes'); }).map(function (x) {
+    var id = 'mo_' + i + '_' + x[0];
+    return '<div class="mdr"><label for="' + id + '"><b>' + (x[0] === 'monto' ? 'Venta del día, todo el equipo' : x[1]) + '</b></label>' + (x[0] === 'monto' ? cajaMeta('mt_' + i + '_monto', m.monto, 'S/', '', '', 'Meta de venta del día') : '<span></span>') + '<input class="tg" type="checkbox" id="' + id + '" aria-label="Mostrar ' + x[1] + '"' + (metaOn(c, x[0]) ? ' checked' : '') + '></div>';
+  }).join('');
+  return (cliSel() ? '' : '<h3 class="mtc">' + esc(c) + '</h3>') +
+    (col.length ? '<div class="mtt" style="--n:' + col.length + '"><div class="mtr mth"><span></span>' + col.map(function (k) { return '<span>' + k[1] + '</span>'; }).join('') + '</div>' + fila('Todo el equipo', 'mt_' + i + '_', m, true) + vs.map(function (v, j) { return fila(v.n, 'mv_' + i + '_' + j + '_', (m.vend || {})[claveV(v.n)] || {}); }).join('') +
+      (metaOn(c, 'mes') && vs.length ? '<div class="mtsu" id="mts_' + i + '">' + sumaCuotas(m.mes, vs.map(function (v) { return ((m.vend || {})[claveV(v.n)] || {}).mes; })) + '</div>' : '') + '</div>' : '') +
+    '<h3 class="mth3">Qué sale en Resumen y reportes</h3><div class="med">' + sw + '</div>' +
+    '<div class="fsv"><button class="btn" data-act="metasave" data-c="' + esc(c) + '">Guardar</button>' + (metaOn(c, 'mes') && vs.length > 1 ? '<button class="out" data-act="mrep" data-c="' + esc(c) + '">Repartir la venta igual</button>' : '') + '</div>';
+}
+function sumaCuotas(meta, l) {
+  var t = l.reduce(function (s, x) { return s + (Number(x) || 0); }, 0), d = (Number(meta) || 0) - t;
+  return '<b>Repartido entre vendedores</b><span><b class="' + (!meta ? '' : d ? 'wa' : 'ok') + '">' + soles(t) + (meta ? ' de ' + Number(meta).toLocaleString('es-PE') : '') + '</b>' + (meta && d ? '<span class="note">' + (d > 0 ? 'Faltan ' : 'Sobran ') + soles(Math.abs(d)) + '</span>' : '') + '</span>';
+}
+function verSuma(i) {
+  var e = document.getElementById('mts_' + i), l = Array.prototype.map.call(document.querySelectorAll('[data-cuota="' + i + '"]'), function (x) { return x.value; }); if (e) e.innerHTML = sumaCuotas(l[0], l.slice(1));
+}
+/* Reparte la venta del equipo en partes iguales; lo que sobra del redondeo va al último */
+function repartirIgual(c) {
+  var i = S.cfg.clientes.indexOf(c), l = document.querySelectorAll('[data-cuota="' + i + '"]'), t = Number(l[0].value), n = l.length - 1; if (!(t > 0)) { toast('Primero pon la venta de todo el equipo'); l[0].focus(); return; }
+  var u = Math.floor(t / n / 100) * 100 || Math.floor(t / n); for (var j = 1; j <= n; j++) l[j].value = j < n ? u : t - u * (n - 1); verSuma(i);
+}
+/* Lee una casilla: 0 si está vacía, NaN si no vale */
+function leeMeta(id, tope) {
+  var e = document.getElementById(id), t = e ? e.value.trim() : ''; if (!t && !(e && e.validity && e.validity.badInput)) return 0;
+  var n = Number(t); return t && n > 0 && !(tope && n > tope) ? Math.round(n) || 1 : NaN;
 }
 function guardarMetas(c) {
-  var i = S.cfg.clientes.indexOf(c), o = { off: [] }, mal = ''; if (metasCfg(c).canal) o.canal = metasCfg(c).canal;
-  METAS.forEach(function (x) {
-    if (!document.getElementById('mo_' + i + '_' + x[0]).checked) o.off.push(x[0]);
-    var e = document.getElementById('mt_' + i + '_' + x[0]), t = e.value.trim(), n = Number(t);
-    if (!t && !(e.validity && e.validity.badInput)) return;
-    if (!t || !(n > 0) || (x[3] && n > x[3])) mal = mal || x[1] + ': escribe un número ' + (x[3] ? 'del 1 al 100' : 'mayor que 0'); else o[x[0]] = Math.round(n) || 1;
+  var i = S.cfg.clientes.indexOf(c), ya = metasCfg(c), o = { off: [], vend: {} }, mal = ''; if (ya.canal) o.canal = ya.canal;
+  var pon = function (dest, antes, id, k, tope, nom) {
+    /* Una columna apagada no está en pantalla: conserva su número */
+    if (!document.getElementById(id)) { if (antes[k]) dest[k] = antes[k]; return; }
+    var n = leeMeta(id, tope); if (n !== n) mal = mal || nom + ': escribe un número ' + (tope ? 'del 1 al 100' : 'mayor que 0'); else if (n) dest[k] = n;
+  };
+  METAS.forEach(function (x) { if (!document.getElementById('mo_' + i + '_' + x[0]).checked) o.off.push(x[0]); pon(o, ya, 'mt_' + i + '_' + x[0], x[0], x[3], x[1]); });
+  VENDS.filter(function (v) { return v.cli === c; }).forEach(function (v, j) {
+    var k = claveV(v.n), x = {}; MV.forEach(function (q) { pon(x, (ya.vend || {})[k] || {}, 'mv_' + i + '_' + j + '_' + q[0], q[0], q[0] === 'mes' ? 0 : 100, v.n + ', ' + q[1]); });
+    if (Object.keys(x).length) o.vend[k] = x;
   });
   if (mal) { toast(mal); return; }
   var listo = function () { S.cfg.metas = S.cfg.metas || {}; S.cfg.metas[c] = o; save(); render(); toast('Metas guardadas'); };
   if (CLOUD) Nube.metasSet(c, o).then(listo, function (e) { toast(e.message); }); else listo();
+}
+/* Metas por canal: solo las de lo que se mide en cada uno */
+function metasCanalBox() {
+  var c = cliSel(); if (!c) return '<p class="note">Elige una cuenta arriba para ver sus canales.</p>';
+  var cs = canales([c]); if (!cs.length) cs = [''];
+  return cs.map(function (cn, i) {
+    var M = medirDe(c, cn);
+    return '<div class="mcn"><h3>' + esc(cn || 'Todas las tiendas') + '</h3><div>' + M.on.map(function (k) {
+      var x = MEDS.filter(function (y) { return y[0] === k; })[0]; return x ? '<label><small>' + (k === 'venta' ? 'Venta del mes' : x[1]) + '</small>' + cajaMeta('mc_' + i + '_' + k, M.meta[k], x[3] === 'S/' ? 'S/' : '', x[3] === 'S/' ? '' : x[3], '', x[1] + ' en ' + cn) + '</label>' : '';
+    }).join('') + '</div></div>';
+  }).join('') + '<div class="fsv"><button class="btn" data-act="mcsave">Guardar</button></div>';
+}
+function guardarMetasCanal() {
+  var c = cliSel(), cs = canales([c]), mal = '', N = {}; if (!cs.length) cs = [''];
+  cs.forEach(function (cn, i) {
+    var M = medirDe(c, cn), o = N[cn] = Object.assign({}, M.meta);
+    M.on.forEach(function (k) { var x = MEDS.filter(function (y) { return y[0] === k; })[0], n = x ? leeMeta('mc_' + i + '_' + k, x[3] === '%' ? 100 : 0) : 0; if (n !== n) mal = mal || (cn ? cn + ', ' : '') + x[1] + ': escribe un número ' + (x[3] === '%' ? 'del 1 al 100' : 'mayor que 0'); else if (n) o[k] = n; else delete o[k]; });
+  });
+  if (mal) { toast(mal); return; }
+  cambiarCanal(c, function (t) { cs.forEach(function (cn) { t[cn] = Object.assign({}, canalCfg(c, cn), { meta: N[cn] }); }); }, 'Metas guardadas');
 }
 /* ---------- Qué se mide en cada canal ---------- */
 function canalMed() { var cs = canales([cliSel()]), k = (ui.fsec || '').indexOf('c:') === 0 ? ui.fsec.slice(2) : null; return cs.indexOf(k) >= 0 ? k : cs[0] || ''; }
@@ -1338,25 +1410,16 @@ function medirBox() {
   /* Primero lo que está prendido, como lo verá el vendedor */
   lista = M.on.map(function (k) { return lista.filter(function (x) { return x[0] === k; })[0]; }).filter(Boolean).concat(lista.filter(function (x) { return M.on.indexOf(x[0]) < 0; }));
   return (medOk() ? '' : '<p class="err">Falta correr el SQL 16 en Supabase para medir todo lo demás.</p>') +
-    '<div class="med"><div class="mdr mdh"><span></span><span>Meta</span><span></span></div>' + lista.map(function (x) {
-      var on = M.on.indexOf(x[0]) >= 0;
-      return '<div class="mdr"><label for="md_' + x[0] + '"><b>' + x[1] + '</b><span class="note">' + x[2] + '</span></label><span class="mdi">' + (x[3] === 'S/' ? '<i>S/</i>' : '') + '<input id="md_' + x[0] + '" type="number" inputmode="numeric" min="1" placeholder="—" aria-label="Meta de ' + x[1] + '" value="' + esc(M.meta[x[0]] || '') + '">' + (x[3] === 'S/' ? '' : '<i>' + x[3] + '</i>') + '</span><input class="tg" type="checkbox" id="mn_' + x[0] + '" aria-label="Medir ' + x[1] + '"' + (on ? ' checked' : '') + '></div>' +
-        (x[0] === 'precio' ? '<p class="note mds">El precio sugerido se pone en Marcas.</p>' : '');
-    }).join('') + '</div><div class="fsv"><button class="btn" data-act="medsave">Guardar</button></div>';
+    '<div class="med sinp">' + lista.map(function (x) {
+      var on = M.on.indexOf(x[0]) >= 0, g = M.meta[x[0]];
+      return '<div class="mdr"><label for="mn_' + x[0] + '"><b>' + x[1] + '</b><span class="note">' + x[2] + (on && g ? '. <b class="mg1">Meta ' + (x[3] === 'S/' ? soles(g) : Number(g).toLocaleString('es-PE') + (x[3] === '%' ? '%' : ' ' + x[3])) + '</b>' : '') + '</span></label><input class="tg" type="checkbox" id="mn_' + x[0] + '" data-med="' + x[0] + '" aria-label="Medir ' + x[1] + '"' + (on ? ' checked' : '') + '></div>';
+    }).join('') + '</div>';
 }
-function guardarMedir() {
-  var c = cliSel(), canal = canalMed(), ya = canalCfg(c, canal), o = { on: [], meta: {}, sug: ya.sug || {}, sin: ya.sin || {} }, mal = '', antes = medirDe(c, canal).on, g = function (id) { return document.getElementById(id); };
-  var lee = function (id) { var e = g(id), t = e ? e.value.trim() : ''; return !t && !(e && e.validity && e.validity.badInput) ? 0 : Number(t) > 0 ? Number(t) : NaN; };
-  MEDS.forEach(function (x) {
-    if (!g('mn_' + x[0])) return;
-    if (g('mn_' + x[0]).checked) o.on.push(x[0]);
-    var n = lee('md_' + x[0]); if (n !== n || (x[3] === '%' && n > 100)) mal = mal || x[1] + ': escribe un número ' + (x[3] === '%' ? 'del 1 al 100' : 'mayor que 0'); else if (n) o.meta[x[0]] = Math.round(n) || 1;
-  });
-  if (!o.on.length) mal = mal || 'Deja prendida al menos una';
-  if (mal) { toast(mal); return; }
-  /* Conserva el orden que ya tenían y deja lo nuevo al final */
-  o.on = antes.filter(function (k) { return o.on.indexOf(k) >= 0; }).concat(o.on.filter(function (k) { return antes.indexOf(k) < 0; }));
-  cambiarCanal(c, function (cn) { cn[canal] = o; }, 'Guardado');
+/* Prende o apaga una métrica del canal y la guarda al instante; conserva el orden y deja lo nuevo al final */
+function prenderMed(k, si) {
+  var c = cliSel(), canal = canalMed(), on = medirDe(c, canal).on.filter(function (x) { return x !== k; }); if (si) on.push(k);
+  if (!on.length) { toast('Deja prendida al menos una'); render(); return; }
+  cambiarCanal(c, function (cn) { cn[canal] = Object.assign({ meta: {}, sug: {}, sin: {} }, canalCfg(c, canal), { on: on }); }, si ? 'Prendido' : 'Apagado');
 }
 /* Cambia la configuración por canal: se ve al instante y se sube en orden. Si falla, vuelve a lo que había */
 var subida = Promise.resolve();
@@ -1437,19 +1500,17 @@ function ponerCanal(p, c) {
   Nube.canalSet(p.id, c).then(listo, function (e) { render(); toast(e.message); });
 }
 function panelForm() {
-  var nm = (cliSel() ? [cliSel()] : S.cfg.clientes).reduce(function (t, c) { return t + METAS.filter(function (x) { return metaOn(c, x[0]); }).length; }, 0);
   var ts = tiendasCta(), sinC = ts.filter(sinCanal).length, cs = cliSel() ? canales([cliSel()]) : [], TI = 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6';
   var enC = function (t, c) { return listaDe(t).filter(function (x) { return x.cliente === cliSel() && enCanal(t, x, c); }).length; };
-  var SEC = (!cliSel() ? [['c:', 'Canales', 'Por cuenta', '', TI]] : (cs.length ? cs : ['']).map(function (c) {
+  var SEC = [['metas', 'Metas', 'Por vendedor y por canal', ui.mttab === 'c' ? 'Cuánto debe lograr cada canal.' : 'En gris: igual que el equipo.', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z']].concat(!cliSel() ? [['c:', 'Canales', 'Por cuenta', '', TI]] : (cs.length ? cs : ['']).map(function (c) {
     return ['c:' + c, c || 'Todas las tiendas', plural(medirDe(cliSel(), c).on.length, 'métrica', 'métricas') + ', ' + plural(enC('m', c), 'marca', 'marcas'), 'Lo que apagues no le sale al vendedor en estas tiendas.', TI];
   })).concat([
-    ['metas', 'Metas generales', nm ? plural(nm, 'activa', 'activas') : 'Ninguna activa', 'Lo que apagues no sale en los reportes. Sin número, sale sin color.', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
     ['venta', 'Venta y fotos', cliSel() ? plural(vcfg(cliSel()).motivos.length, 'motivo', 'motivos') + ' de no venta' : 'Por cuenta', 'Lo que se le pide al vendedor en cada visita.', 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
     ['canales', 'Tiendas y canales', sinC ? plural(sinC, 'tienda sin canal', 'tiendas sin canal') : ts.length ? plural(ts.length, 'tienda', 'tiendas') : 'Sin tiendas', 'El canal de cada tienda es el que sale en el Resumen y los reportes.', 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1']
   ]);
   var act = SEC.filter(function (x) { return x[0] === ui.fsec; })[0] || SEC[0];
   return '<div class="fm' + (ui.fsec ? ' abierta' : '') + '"><nav class="sm" aria-label="Secciones de Formularios">' + SEC.map(function (x, i) {
-    return (i === 0 ? '<p class="smg">Por canal</p>' : x[0] === 'metas' ? '<p class="smg">Para toda la cuenta</p>' : '') + '<button class="si' + (x === act ? ' on' : '') + '" data-fsec="' + x[0] + '"' + (x === act ? ' aria-current="true"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + x[4] + '"/></svg><span><b>' + x[1] + '</b><span class="note">' + x[2] + '</span></span><i aria-hidden="true">›</i></button>';
+    return (i === 0 ? '<p class="smg">Cuánto</p>' : i === 1 ? '<p class="smg">Qué se mide en cada canal</p>' : x[0] === 'venta' ? '<p class="smg">La cuenta</p>' : '') + '<button class="si' + (x === act ? ' on' : '') + '" data-fsec="' + x[0] + '"' + (x === act ? ' aria-current="true"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + x[4] + '"/></svg><span><b>' + x[1] + '</b><span class="note">' + x[2] + '</span></span><i aria-hidden="true">›</i></button>';
   }).join('') + '</nav><div class="box fp"><button class="back" data-fsec="">‹ Formularios</button><h2>' + act[1] + '</h2><p class="note">' + act[3] + '</p>' + secForm(act[0]) + '</div></div>';
 }
 function secForm(k) {
@@ -1582,6 +1643,8 @@ document.addEventListener('click', function (e) {
     var movil = window.innerWidth <= 700, abre = !!ff.dataset.ffsel, vuelve = ui.ffy || 0; if (movil && abre) ui.ffy = window.scrollY;
     ui.ffsel = ff.dataset.ffsel; ui.ffi = 0; render(); if (movil) window.scrollTo(0, abre ? 0 : vuelve); return;
   }
+  var mt = e.target.closest('[data-mttab]');
+  if (mt) { if (salirSeccion()) { ui.mttab = mt.dataset.mttab; render(); } return; }
   var mc = e.target.closest('[data-mtab]');
   if (mc) { if (salirSeccion()) { ui.mtab = mc.dataset.mtab; ui.ed = null; ui.nxOpen = false; ui.q = ''; render(); } return; }
   var gt = e.target.closest('[data-gtab]');
@@ -1716,7 +1779,8 @@ document.addEventListener('click', function (e) {
   else if (a === 'rpdf') { imprimirReporte(); return; }
   else if (a === 'canf') { ui.canf = !ui.canf; ui.canm = 0; }
   else if (a === 'canm') ui.canm = (ui.canm || 30) + 30;
-  else if (a === 'medsave') { guardarMedir(); return; }
+  else if (a === 'mcsave') { guardarMetasCanal(); return; }
+  else if (a === 'mrep') { repartirIgual(b.dataset.c); return; }
   else if (a === 'rcan') { ui.cnl = b.dataset.v; ui.tmas = 0; }
   else if (a === 'ord') { ui.ord = ui.ord || {}; ui.ord[b.dataset.t] = b.dataset.v; }
   else if (a === 'tmas') ui.tmas = (ui.tmas || 8) + 12;
@@ -1785,6 +1849,7 @@ document.addEventListener('change', function (e) {
   if (inp.classList && inp.classList.contains('xin') && ui.draft) { render(); return; }
   if (inp.dataset && inp.dataset.ed && ui.ed) { ui.ed[inp.dataset.ed] = inp.type === 'checkbox' ? inp.checked : inp.value; render(); return; }
   if (inp.dataset && inp.dataset.sw) { prenderEn(inp.dataset.sw, listaDe(inp.dataset.sw)[+inp.dataset.i], canalMed(), inp.checked); if (CLOUD) Nube.cfgSync(); return; }
+  if (inp.dataset && inp.dataset.med) { prenderMed(inp.dataset.med, inp.checked); return; }
   if (inp.dataset && inp.dataset.sug) { guardarSugerido(inp); return; }
   if (inp.dataset && inp.dataset.ord) { ui.ord = ui.ord || {}; ui.ord[inp.dataset.ord] = inp.value; render(); return; }
   if (inp.dataset && inp.dataset.rv) { ui[inp.dataset.rv] = inp.value; ui.ffsel = ''; render(); return; }
@@ -1816,6 +1881,7 @@ document.addEventListener('change', function (e) {
 
 document.addEventListener('input', function (e) {
   var t = e.target, d = ui.draft;
+  if (t.dataset && t.dataset.cuota) { verSuma(t.dataset.cuota); return; }
   if (t.id === 'exq') { ui.q = t.value; var pos0 = t.selectionStart; render(); var q0 = document.getElementById('exq'); if (q0) { q0.focus(); try { q0.setSelectionRange(pos0, pos0); } catch (x) {} } return; }
   if (t.id === 'fq') { ui.fq = t.value; ui.ffsel = ''; var pf = t.selectionStart; render(); var q1 = document.getElementById('fq'); if (q1) { q1.focus(); try { q1.setSelectionRange(pf, pf); } catch (x) {} } return; }
   if (t.id === 'canq') { ui.canq = t.value; ui.canm = 0; var pc = t.selectionStart; render(); var q2 = document.getElementById('canq'); if (q2) { q2.focus(); try { q2.setSelectionRange(pc, pc); } catch (x) {} } return; }
