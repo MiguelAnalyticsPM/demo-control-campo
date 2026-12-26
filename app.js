@@ -79,7 +79,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b40';
+var VERSION = '26-dic b41';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -710,22 +710,16 @@ function repCierre(dia) {
   return cab + '<div class="rks">' + kp + '</div>' +
     '<div class="r2"><section><h3>Avance por vendedor</h3><p class="note">Tiendas visitadas sobre su ruta del día' + (M.cob ? '. La línea marca la meta de ' + M.cob + '%' : '') + '</p>' + barrasRep(bv, 100, 'Avance por vendedor', M.cob) + '</section>' +
     '<section><h3>Motivos de no venta</h3><p class="note">' + (D.sinVenta ? plural(D.sinVenta, 'visita', 'visitas') + ' sin venta. Una visita puede tener varios motivos' : 'Todas las visitas terminaron en venta') + '</p>' + barrasRep(bm, mx, 'Motivos de no venta') + '</section></div>' +
-    (D.marcas.length ? '<section><h3>Marcas en tienda</h3><table class="rtab"><thead><tr><th>Marca</th><th class="n">Tiendas</th><th class="n">Exhibición</th><th class="n">Quiebres</th><th class="n">Precio prom.</th><th class="n rx">Mín. a máx.</th></tr></thead><tbody>' + tm + '</tbody></table></section>' : '') +
+    (D.marcas.length ? '<section><h3>Marcas en tienda</h3><table class="rtab"><thead><tr><th>Marca</th><th class="n">Tiendas</th><th class="n">Exhibición' + (M.expo ? '<span class="rx"> (meta ' + M.expo + '%)</span>' : '') + '</th><th class="n">Quiebres</th><th class="n">Precio prom.</th><th class="n rx">Mín. a máx.</th></tr></thead><tbody>' + tm + '</tbody></table></section>' : '') +
     '<section><h3>Por atender</h3>' + (tp ? '<table class="rtab"><thead><tr><th>Tipo</th><th>Tienda</th><th>Vendedor</th><th class="n rx">Hora</th></tr></thead><tbody>' + tp + '</tbody></table>' + (D.pend.length > 10 ? '<p class="note">Y ' + (D.pend.length - 10) + ' más. La lista completa está en el Excel.</p>' : '') : '<p class="note">Nada pendiente: sin quiebres, sin tiendas no visitadas y todos los check-ins en rango.</p>') + '</section>' +
     '<section><h3>Detalle por vendedor</h3><table class="rtab"><thead><tr><th>Vendedor</th><th class="n">Visitas</th><th class="n">Ventas</th><th class="n">Monto</th><th class="n">Quiebres</th><th class="n">No visit.</th><th class="n rx">En tienda</th></tr></thead><tbody>' + tv + '</tbody></table></section>' +
-    '<p class="rep-f">' + pieMetas(M) + '<br>Generado con Rutacheck el ' + new Date().toLocaleDateString('es-PE') + ' a las ' + hhmm(Date.now()).replace(/\.$/, '') + '.</p>';
-}
-function pieMetas(M) {
-  if (!cuentaRep()) return 'Los colores usan la meta de cada cuenta. Para ver las metas y los colores del total, entra a una cuenta.';
-  var p = METAS.filter(function (m) { return M[m[0]]; }).map(function (m) { return m[1].toLowerCase() + ' ' + (m[3] ? M[m[0]] + '%' : soles(M[m[0]])); });
-  return p.length ? 'Metas de ' + esc(cuentaRep()) + ': ' + p.join(', ') + '. Bien: llega a la meta. Atención: alcanza al menos el 80% de la meta. Crítico: menos que eso.' : 'Esta cuenta aún no tiene metas, por eso las cifras van sin color. Se ponen en Formularios.';
+    '<p class="rep-f">Generado con Rutacheck el ' + new Date().toLocaleDateString('es-PE') + ', ' + hhmm(Date.now()) + '</p>';
 }
 function panelReportes() {
   var dia = diaCierre(), c = cliSel(), l = logoCuenta(c);
-  return '<div class="box noprint"><div class="filters"><label class="fsel"><span>Reporte</span><select><option>Cierre del día</option>' + ['Semanal por vendedor y marca', 'Por zona y canal', 'Marcas en tienda', 'Fotos de la visita'].map(function (t) { return '<option disabled>' + t + ' (próximamente)</option>'; }).join('') + '</select></label><label class="fsel"><span>Día</span><input type="date" data-rv="rpd" value="' + esc(dia) + '" max="' + hoy() + '"></label></div>' +
-    '<div class="row" style="margin-top:12px;flex-wrap:wrap;justify-content:flex-start;gap:8px 16px"><button class="btn" style="width:auto;padding:0 16px" data-act="rpdf">Descargar PDF</button><button class="btn g" style="width:auto;padding:0 16px" data-act="rxls">Descargar Excel</button>' +
-    (c ? '<label class="out" style="cursor:pointer;display:inline-flex;align-items:center">' + (l ? 'Cambiar logo' : 'Agregar logo de ' + esc(c)) + '<input type="file" accept="image/*" hidden id="logoc"></label>' + (l ? '<button class="out" data-act="logodel">Quitar logo</button>' : '') : '') + '</div>' +
-    '<span class="note" style="display:block;margin-top:8px">Para el PDF, elige "Guardar como PDF" en la ventana que se abre. En iPhone: Compartir y luego Guardar en Archivos.' + (c ? '' : ' Para poner el logo de un cliente, entra a su cuenta.') + '</span></div>' +
+  return '<div class="box noprint"><div class="filters rbarra"><label class="fsel"><span>Reporte</span><select><option>Cierre del día</option>' + ['Semanal por vendedor y marca', 'Por zona y canal', 'Marcas en tienda', 'Fotos de la visita'].map(function (t) { return '<option disabled>' + t + ' (próximamente)</option>'; }).join('') + '</select></label><label class="fsel"><span>Día</span><input type="date" data-rv="rpd" value="' + esc(dia) + '" max="' + hoy() + '"></label>' +
+    '<div class="rbt">' + (c ? '<label class="out" style="cursor:pointer;display:inline-flex;align-items:center">' + (l ? 'Cambiar logo' : 'Agregar logo') + '<input type="file" accept="image/*" hidden id="logoc"></label>' + (l ? '<button class="out" data-act="logodel">Quitar</button>' : '') : '') +
+    '<button class="btn g" data-act="rxls">Excel</button><button class="btn" data-act="rpdf">PDF</button></div></div></div>' +
     '<div class="box rep">' + repCierre(dia) + '</div>';
 }
 /* Logo de la cuenta: se achica y se guarda en PNG para respetar el fondo transparente */
@@ -874,7 +868,7 @@ function ventaBox() {
 
 function metasBox() {
   var cs = cliSel() ? [cliSel()] : S.cfg.clientes;
-  return '<div class="box"><span class="lbl">Metas para los reportes</span><span class="note" style="display:block;margin-bottom:6px">Todas son opcionales. Con meta, el reporte marca la cifra como Bien, Atención o Crítico. Sin meta, la muestra sin color.</span>' + cs.map(function (c) {
+  return '<div class="box"><span class="lbl">Metas para los reportes</span><span class="note" style="display:block;margin-bottom:6px">Todas son opcionales. En el reporte, Bien es llegar a la meta, Atención es quedar cerca (desde el 80% de ella) y Crítico es menos que eso. Sin meta, la cifra va sin color.</span>' + cs.map(function (c) {
     var i = S.cfg.clientes.indexOf(c), m = metasDe(c);
     return (cs.length > 1 ? '<div class="note" style="margin-top:14px"><b>' + esc(c) + '</b></div>' : '') + METAS.map(function (x, k) {
       return '<label class="q-row' + (k ? '' : ' first') + '" for="mt_' + i + '_' + x[0] + '"><span>' + x[1] + '<br><span class="note">' + x[2] + '</span></span><input class="pr" id="mt_' + i + '_' + x[0] + '" type="number" inputmode="numeric" min="1"' + (x[3] ? ' max="' + x[3] + '"' : '') + ' placeholder="Sin meta" value="' + esc(m[x[0]] || '') + '"></label>';
@@ -916,18 +910,27 @@ function clienteView(u) {
     var n = vs.filter(function (v) { return cliV(v.vend) === c; }).length, vn = VENDS.filter(function (v) { return v.cli === c; }).map(function (v) { return v.n; }).join(', ');
     return '<button class="li" data-act="elegircli" data-c="' + esc(c) + '"><div><b>' + esc(c) + '</b><span class="note">' + (ms.length ? ms.map(esc).join(', ') : 'Sin marcas todavía') + '</span><span class="note">Vendedores: ' + esc(vn || 'sin asignar') + ' · ' + n + ' visitas hoy</span></div><span class="st">Entrar</span></button>';
   }).join('');
-  el('<header class="h"><div class="row"><b>Panel del gerente</b><button class="out" data-act="salir">Cerrar sesión</button></div><span class="note">' + esc(u.name) + '</span></header>' +
+  el(cabeceraPanel('', '') +
     '<main class="m"><div class="pad"><div><h1 style="font-size:22px">¿Con qué cuenta quieres trabajar?</h1><p class="note" style="margin:4px 0 0">Cada cuenta tiene su portafolio de marcas y su propio equipo de vendedores. Puedes cambiar de cuenta cuando quieras.</p></div>' +
     '<div class="box" style="padding:0">' + cards + '<button class="li" data-act="elegircli" data-c="*"><div><b>Todas las cuentas</b><span class="note">Ver todas las marcas juntas</span></div><span class="st">Entrar</span></button></div>' +
     '<p class="note">Para agregar una cuenta o cambiar permisos, contacta a tu asesor.</p></div></main>');
+}
+/* Encabezado del panel: marca, cuenta y acciones. En el celular las acciones quedan solo con ícono */
+function accion(act, txt, d) { return '<button class="ga" data-act="' + act + '" aria-label="' + txt + '" title="' + txt + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg><span>' + txt + '</span></button>'; }
+function cabeceraPanel(medio, acciones) {
+  return '<header class="h gh"><div class="gm">' + LOGO_SVG + '<b>Ruta<span>check</span></b></div>' + medio + '<div class="gx">' + (CLOUD ? '' : '<span class="est cu">Ejemplo</span>') + acciones + accion('salir', 'Salir', 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9') + '</div></header>';
+}
+function selCuenta() {
+  var cs = S.cfg.clientes.filter(function (c) { return !cuentaOff(c); });
+  if (cs.length < 2) return '<b class="gc">' + esc(cs[0] || '') + '</b>';
+  return '<label class="gc"><select id="selcta" aria-label="Cuenta">' + cs.concat('*').map(function (c) { return '<option value="' + esc(c) + '"' + (c === ui.cliente ? ' selected' : '') + '>' + esc(c === '*' ? 'Todas las cuentas' : c) + '</option>'; }).join('') + '</select></label>';
 }
 function gerenteView(u) {
   if (!ui.cliente) return clienteView(u);
   var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas'], ['ruta', 'Ruta'], ['reportes', 'Reportes']].concat(perm('fotos') ? [['fotos', 'Fotos']] : [], [['form', 'Formularios']]);
   if (ui.gtab === 'fotos' && !perm('fotos')) ui.gtab = 'resumen';
   var body = ui.gtab === 'reportes' ? panelReportes() : ui.gtab === 'ruta' ? panelRuta() : ui.gtab === 'visitas' ? panelVisitas() : (ui.gtab === 'fotos' ? panelFotos() : (ui.gtab === 'form' ? panelForm() : panelResumen()));
-  el('<header class="h"><div class="row"><b>Panel del gerente</b><span class="acts">' + (CLOUD ? '<button class="out" data-act="refrescar">Actualizar</button>' : '') + (DL.mode && perm('excel') ? '<button class="btn g" data-act="exportar" style="width:auto;height:38px;padding:0 14px">Exportar a Excel</button>' : '') + '<button class="out" data-act="salir">Cerrar sesión</button></span></div>' +
-    '<span class="note">' + u.name + ' · ' + new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · ' + (CLOUD ? 'datos en la nube, se actualizan solos cada minuto' : 'datos de ejemplo + lo que registre Ana P.') + '. El Excel respeta los filtros activos.</span><div class="row"><span class="note">Cuenta: <b>' + esc(ui.cliente === '*' ? 'Todas las cuentas' : ui.cliente) + '</b></span><button class="out" data-act="cambiarcli">Cambiar de cuenta</button></div></header>' +
+  el(cabeceraPanel(selCuenta(), (CLOUD ? accion('refrescar', 'Actualizar', 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5') : '') + (DL.mode && perm('excel') && ['resumen', 'visitas'].indexOf(ui.gtab) >= 0 ? accion('exportar', 'Excel', 'M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14') : '')) +
     '<nav class="gtabs" aria-label="Secciones del panel">' + tabs.map(function (t) { return '<button data-gtab="' + t[0] + '"' + (ui.gtab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav>' +
     '<main class="m"><div class="pad">' + body + '</div></main>', true);
 }
@@ -946,7 +949,7 @@ function duenoView(u) {
     }).join('') || '<span class="note">Sin cuentas.</span>') +
       '<div class="q-row"><input id="dnc_' + oi + '" class="txt" style="width:62%" placeholder="Nueva cuenta"><button class="btn g" style="width:auto;padding:0 14px" data-act="dadd" data-o="' + oi + '">Agregar</button></div></div>';
   }).join('');
-  el('<header class="h"><div class="row"><b>Vista del dueño</b><span class="acts"><button class="out" data-act="salir">Cerrar sesión</button></span></div><span class="note">' + esc(u.name) + '. Aquí habilitas o pausas cuentas y decides qué incluye cada una según lo que paga.</span></header><main class="m"><div class="pad">' + orgs + '</div></main>');
+  el(cabeceraPanel('<b class="gc">Vista del dueño</b>', '') + '<main class="m"><div class="pad">' + orgs + '</div></main>');
 }
 
 function render() {
@@ -998,7 +1001,6 @@ document.addEventListener('click', function (e) {
   else if (a === 'fabrir') ui.fopen = !ui.fopen;
   else if (a === 'quitarf') { ui.f[b.dataset.k] = ''; if (b.dataset.k === 'zona') ui.f.distrito = ''; }
   else if (a === 'elegircli') { ui.cliente = b.dataset.c; ui.f.marca = ''; ui.f.vend = ''; ui.gtab = 'resumen'; ui.sel = null; }
-  else if (a === 'cambiarcli') { ui.cliente = null; ui.f.marca = ''; ui.f.vend = ''; ui.sel = null; }
   else if (a === 'rango') { var rv = b.dataset.v; ui.f.hasta = rv === 'todo' ? '' : hoy(); ui.f.desde = rv === 'hoy' ? hoy() : (rv === '7' ? dkey(Date.now() - 6 * 86400000) : ''); }
   else if (a === 'addcli') { var ci = document.getElementById('ncl'), cv = ci.value.trim(); if (!cv) { toast('Escribe el nombre de la cuenta'); return; } if (S.cfg.clientes.indexOf(cv) >= 0) { toast('Ya existe'); return; } S.cfg.clientes.push(cv); OBJ0.forEach(function (n) { S.cfg.objetivos.push({ n: n, cliente: cv, excepto: [] }); }); ui.nmc = cv; save(); toast('Cuenta agregada'); }
   else if (a === 'addx') {
@@ -1141,6 +1143,7 @@ document.addEventListener('click', function (e) {
 });
 
 document.addEventListener('change', function (e) {
+  if (e.target.id === 'selcta') { ui.cliente = e.target.value; ui.f.marca = ''; ui.f.vend = ''; ui.sel = null; ui.rpd = ''; render(); return; }
   if (e.target.id === 'logoc') { subirLogo(e.target.files[0]); return; }
   var inp = e.target;
   if (inp.classList && inp.classList.contains('xin') && ui.draft) { render(); return; }

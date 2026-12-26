@@ -168,6 +168,17 @@ table.vtab.sub{font-size:12px}
 @media (max-width:700px){.box .scroll{margin:0}table.vtab th:first-child,table.vtab td:first-child{padding-left:6px}table.vtab th:last-child,table.vtab td:last-child{padding-right:6px}}
 .tile.falta{border-color:#B91C1C;background:#FEF2F2}.tile.falta span{color:#B91C1C;font-weight:600}
 .alerta-falta{margin:8px 0;padding:10px 12px;border:1px solid #B91C1C;background:#FEF2F2;color:#991B1B;border-radius:8px;font-size:14px}
+/* Encabezado del panel */
+header.gh{flex-direction:row;align-items:center;gap:16px;padding-bottom:12px}
+.gm{white-space:nowrap}.gm b{font-size:18px;font-weight:600}.gm b span{color:var(--acc)}
+.gc{padding-left:16px;border-left:1px solid var(--line);font-weight:600;min-width:0}
+.gc select{height:40px;max-width:100%;border:0;background:transparent;color:var(--ink);font-family:inherit;font-weight:600;cursor:pointer;text-overflow:ellipsis}
+.gx{margin-left:auto;display:flex;align-items:center;gap:4px}
+.ga{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 10px;border:0;border-radius:4px;background:none;color:var(--mut);font-weight:500}
+.ga:hover{background:var(--accl);color:var(--accd)}
+@media (max-width:700px){header.gh{gap:10px}.gm b{display:none}.gm svg{margin-right:0!important;vertical-align:middle!important}.gc{padding-left:10px;flex:1}.ga{padding:0;width:40px;justify-content:center}.ga span{display:none}}
+.rbt{display:flex;align-items:center;gap:8px 12px;margin-left:auto}.rbt .btn{width:auto;height:40px;padding:0 18px}.rbt .out{white-space:nowrap}
+@media (max-width:700px){.rbarra .fsel{flex:1 1 140px}.rbarra .fsel select,.rbarra .fsel input{width:100%;min-width:0}.rbt{width:100%;margin-left:0}.rbt .btn{flex:1}}
 /* Reportes */
 .rep.box{padding:28px 32px;color:var(--ink)}
 .rep h2,.rep h3,.rep p{margin:0}
@@ -207,4 +218,5 @@ table.vtab.sub{font-size:12px}
   .r2{grid-template-columns:1fr}
   .rtab{font-size:13px}.rtab .rx{display:none}.rtab th{font-size:11.5px;white-space:normal;vertical-align:bottom}.rtab th,.rtab td{padding-left:4px;padding-right:4px}
 }
+@media screen{.rep .rep-f{display:none}}
 @media print{header.h,.gtabs,.noprint,#toast{display:none!important}body{background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.app,.app.wide{max-width:none;box-shadow:none;background:#fff;min-height:0}.pad{padding:0}.rep.box{border:0;padding:0}.rk,.r2,.rtab tr,.rep-f{break-inside:avoid}.rep h3{break-after:avoid}.rep section{margin-top:20px}.rtab td{padding-top:6px;padding-bottom:6px}@page{size:A4;margin:13mm}}
