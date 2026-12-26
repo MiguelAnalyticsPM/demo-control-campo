@@ -168,4 +168,46 @@ table.vtab.sub{font-size:12px}
 @media (max-width:700px){.box .scroll{margin:0}table.vtab th:first-child,table.vtab td:first-child{padding-left:6px}table.vtab th:last-child,table.vtab td:last-child{padding-right:6px}}
 .tile.falta{border-color:#B91C1C;background:#FEF2F2}.tile.falta span{color:#B91C1C;font-weight:600}
 .alerta-falta{margin:8px 0;padding:10px 12px;border:1px solid #B91C1C;background:#FEF2F2;color:#991B1B;border-radius:8px;font-size:14px}
-@media print{header.h,.gtabs,.noprint,#toast{display:none!important}body{background:#fff}.app,.app.wide{max-width:none}.rep.box{border:0;padding:0}@page{margin:14mm}}
+/* Reportes */
+.rep.box{padding:28px 32px;color:var(--ink)}
+.rep h2,.rep h3,.rep p{margin:0}
+.rep-h{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:14px;border-bottom:2px solid var(--ink)}
+.rep-m{white-space:nowrap}.rep-m b{font-size:20px;font-weight:600}.rep-m b span{color:var(--acc)}
+.rep-c{text-align:right}.rep-c b{font-size:16px;font-weight:600}.rep-c img{display:block;max-height:44px;max-width:170px;object-fit:contain}
+.rep-t{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 16px;margin-top:16px}
+.rep-t h2{font-size:16px}.rep-t span{font-size:13px;color:var(--mut)}
+.rep-r{margin:10px 0 20px}.rep-r p{font-size:24px;line-height:1.25;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+.fsel{min-width:0;max-width:100%}.fsel select{max-width:100%;text-overflow:ellipsis}
+.rep-r span{text-wrap:pretty;display:block;margin-top:8px;font-size:14.5px;color:var(--mut);max-width:75ch}
+.rks{display:grid;grid-template-columns:repeat(3,1fr);gap:1px}
+.rk{background:#fff;box-shadow:0 0 0 1px var(--line);padding:12px 14px}
+.rk-l{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px;font-weight:600;min-height:22px}
+.rk-v{font-size:28px;line-height:1.2;font-weight:600;margin-top:4px}
+.rk-d{margin-top:6px;font-size:12px;color:var(--mut)}
+.dl.up{color:var(--ok);font-weight:600}.dl.dn{color:#B91C1C;font-weight:600}
+.est{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:3px;white-space:nowrap}
+.est.ok{background:#DCFCE7;color:#166534}.est.wa{background:#FEF3C7;color:#92400E}.est.ma{background:#FEE2E2;color:#991B1B}.est.cu{background:#E0F2F7;color:#155E75}
+.rep section{margin-top:26px}
+.rep h3{font-size:15px}
+.r2{display:grid;grid-template-columns:1fr 1fr;gap:0 36px}
+.r2 .note{margin-bottom:10px}
+.rbar{display:grid;grid-template-columns:minmax(76px,34%) 1fr 40px;align-items:center;gap:10px;padding:5px 0;font-size:13px}
+.rbar .rn{overflow-wrap:anywhere;line-height:1.25}
+.rbar b{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.rt{height:12px;background:#EEF2F6;display:block}
+.rt i{display:block;height:100%;border-radius:0 4px 4px 0}
+.rt i.cu{background:var(--acc)}.rt i.ok{background:#15803D}.rt i.wa{background:#D97706}.rt i.ma{background:#B91C1C}
+.rtab{margin-top:8px}.rtab th{text-transform:none;letter-spacing:0;font-size:12px;border-bottom:1px solid var(--ink)}
+.rtab td{padding:8px}.rtab .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rtab th:first-child,.rtab td:first-child{padding-left:0}.rtab th:last-child,.rtab td:last-child{padding-right:0}
+.pt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}.pt.ok{background:#15803D}.pt.wa{background:#D97706}.pt.ma{background:#B91C1C}
+.rep .rep-f{margin-top:26px;padding-top:10px;border-top:1px solid var(--line);font-size:11.5px;line-height:1.5;color:var(--mut)}
+@media screen and (max-width:700px){
+  .rep.box{padding:18px 16px}
+  .rep-r p{font-size:20px}
+  .rks{grid-template-columns:1fr 1fr}.rk{padding:11px 11px}.rk-v{font-size:24px}
+  .rk-l{font-size:12.5px}.rk .est{font-size:10.5px;padding:2px 5px}
+  .r2{grid-template-columns:1fr}
+  .rtab{font-size:13px}.rtab .rx{display:none}.rtab th{font-size:11.5px;white-space:normal;vertical-align:bottom}.rtab th,.rtab td{padding-left:4px;padding-right:4px}
+}
+@media print{header.h,.gtabs,.noprint,#toast{display:none!important}body{background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.app,.app.wide{max-width:none;box-shadow:none;background:#fff;min-height:0}.pad{padding:0}.rep.box{border:0;padding:0}.rk,.r2,.rtab tr,.rep-r,.rep-f{break-inside:avoid}.rep h3{break-after:avoid}.rep section{margin-top:20px}.rtab td{padding-top:6px;padding-bottom:6px}@page{size:A4;margin:13mm}}

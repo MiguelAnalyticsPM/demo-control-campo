@@ -135,7 +135,7 @@ var Nube = (function () {
     cfg.objetivos.forEach(function (it) { known.objetivos[it._id] = sig('objetivos', it); });
     extras.forEach(function (x) { cfg.extras.push({ _id: x.id, n: x.nombre, cliente: CU[x.cuenta_id], tipo: x.tipo, alcance: x.alcance, opciones: x.opciones || [], foto: !!x.con_foto, obligatorio: !!x.obligatorio, excepto: x.excepto || [] }); });
     cfg.extras.forEach(function (it) { known.datos_adicionales[it._id] = sig('datos_adicionales', it); });
-    cfg.cuentas = {}; cuentas.forEach(function (c) { cfg.cuentas[c.nombre] = { hab: c.habilitada !== false, perm: Object.assign({ analitica: true, excel: true, fotos: true }, c.permisos || {}) }; });
+    cfg.cuentas = {}; cuentas.forEach(function (c) { cfg.cuentas[c.nombre] = { logo: c.logo || '', hab: c.habilitada !== false, perm: Object.assign({ analitica: true, excel: true, fotos: true }, c.permisos || {}) }; });
     cfg.venta = {}; known.venta = {};
     (R[7] || []).forEach(function (r) { var c = CU[r.cuenta_id]; if (c) { cfg.venta[c] = { motivos: r.motivos || [], monto: r.pedir_monto !== false, unid: r.pedir_unidades !== false, fotos: r.pedir_fotos !== false }; known.venta[c] = JSON.stringify(cfg.venta[c]); } });
     S.cfg = cfg; api.snap = snapshot();
@@ -351,6 +351,11 @@ var Nube = (function () {
 
   /* ----- Cambios de configuración del gerente ----- */
   var cfgBusy = false, cfgOtra = false;
+  api.logoSet = async function (cuenta, data) {
+    var r = await sb.from('cuentas').update({ logo: data || null }).eq('id', CUID[cuenta]).select('id');
+    if (r.error) throw new Error(/logo/.test(r.error.message) ? 'Falta correr el SQL 12 en Supabase para guardar logos' : err(r.error));
+    if (!r.data.length) throw new Error('No se pudo guardar el logo');
+  };
   api.cfgSync = async function () {
     if (!me || me.rol !== 'gerente' || snapshot() === api.snap) return;
     if (cfgBusy) { cfgOtra = true; return; }
