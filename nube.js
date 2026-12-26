@@ -123,7 +123,7 @@ var Nube = (function () {
     }
     api.paso = 'datos';
     var q = function (t) { return todas(function () { return sb.from(t).select('*').order('id'); }); };
-    var R = await Promise.all([q('cuentas'), q('perfiles'), q('marcas'), q('objetivos'), q('datos_adicionales'), q('puntos'), q('ruta_puntos'), q('config_venta').catch(function () { return []; })]);
+    var R = await Promise.all([q('cuentas'), q('perfiles'), q('marcas'), q('objetivos'), q('datos_adicionales'), q('puntos'), q('ruta_puntos'), q('config_venta').catch(function () { return []; }), q('organizaciones').catch(function () { return []; })]);
     var cuentas = R[0], perfiles = R[1], marcas = R[2], objs = R[3], extras = R[4], puntos = R[5], ruta = R[6];
     CU = {}; CUID = {}; PN = {};
     cuentas.forEach(function (c) { CU[c.id] = c.nombre; CUID[c.nombre] = c.id; });
@@ -140,15 +140,17 @@ var Nube = (function () {
     cfg.venta = {}; known.venta = {}; cfg.metas = {};
     (R[7] || []).forEach(function (r) { if (CU[r.cuenta_id]) cfg.metas[CU[r.cuenta_id]] = r.metas || {}; });
     (R[7] || []).forEach(function (r) { var c = CU[r.cuenta_id]; if (c) { cfg.venta[c] = { motivos: r.motivos || [], monto: r.pedir_monto !== false, unid: r.pedir_unidades !== false, fotos: r.pedir_fotos !== false }; known.venta[c] = JSON.stringify(cfg.venta[c]); } });
+    cfg.org = ((R[8] || []).filter(function (o) { return o.id === org; })[0] || {}).nombre || '';
     S.cfg = cfg; api.snap = snapshot();
     VENDS.length = 0;
     perfiles.filter(function (p) { return p.rol === 'vendedor'; }).forEach(function (p) { VENDS.push({ n: p.nombre, cli: CU[p.cuenta_id] || '', id: p.id }); });
     USERS.length = 0; USERS.push({ email: user.email, name: me.nombre, role: me.rol });
     S.user = user.email;
-    var duenio = {}; ruta.forEach(function (r) { if (!duenio[r.punto_id]) duenio[r.punto_id] = PN[r.vendedor_id] || ''; });
+    var duenio = {}, ctas = {}, cv = {}; perfiles.forEach(function (p) { cv[p.id] = CU[p.cuenta_id] || ''; });
+    ruta.forEach(function (r) { if (!duenio[r.punto_id]) duenio[r.punto_id] = PN[r.vendedor_id] || ''; (ctas[r.punto_id] = ctas[r.punto_id] || []).push(cv[r.vendedor_id]); });
     TODOS.length = 0; S.geo = {};
     puntos.forEach(function (p) {
-      TODOS.push({ id: p.id, name: p.nombre, addr: p.direccion || '', distrito: p.distrito || '', zona: p.zona || '', cadena: p.cadena || '', v: duenio[p.id] || '', hora: '' });
+      TODOS.push({ id: p.id, name: p.nombre, addr: p.direccion || '', distrito: p.distrito || '', zona: p.zona || '', cadena: p.cadena || '', v: duenio[p.id] || '', ctas: ctas[p.id] || [], hora: '' });
       if (p.lat != null) S.geo[p.id] = { lat: p.lat, lng: p.lng };
     });
     PUNTOS.length = 0;
@@ -369,6 +371,13 @@ var Nube = (function () {
   api.metasSet = async function (cuenta, metas) {
     var r = await sb.from('config_venta').upsert({ org_id: org, cuenta_id: CUID[cuenta], metas: metas }, { onConflict: 'cuenta_id' });
     if (r.error) throw new Error(/metas/.test(r.error.message) ? 'Falta correr el SQL 13 en Supabase para guardar metas' : err(r.error));
+  };
+  api.canalSet = async function (ids, canal) {
+    for (var i = 0; i < ids.length; i += 100) {
+      var r = await sb.from('puntos').update({ cadena: canal || null }).in('id', ids.slice(i, i + 100)).select('id');
+      if (r.error) throw new Error(err(r.error));
+      if (!r.data || r.data.length < Math.min(100, ids.length - i)) throw new Error('No se pudo guardar el canal');
+    }
   };
   api.cfgSync = async function () {
     if (!me || me.rol !== 'gerente' || snapshot() === api.snap) return;

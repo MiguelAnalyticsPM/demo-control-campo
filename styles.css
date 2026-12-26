@@ -250,6 +250,25 @@ textarea.txt{height:auto;padding:12px 14px;line-height:1.7;font-family:inherit;r
   .rtab.fija th:first-child{width:27%}.rtab.fija th{font-size:11px;letter-spacing:-.01em}.rtab.fija th,.rtab.fija td{padding-left:2px;padding-right:2px}
   .tph{display:none}.tpr,.sinm .tpr{grid-template-columns:repeat(var(--n),1fr);gap:8px 10px}.tph+.tpr{margin-top:10px}.tp-n{grid-column:1/-1;grid-row:1;padding-right:104px}.tp-m{grid-column:1/-1;grid-row:1;justify-self:end}.tp-m .ve-b{display:none}.tpr .tx{text-align:left}.tx small{display:block;font-weight:400;font-size:12px;color:var(--mut)}
 }
+/* Cuentas */
+.cta-h{display:flex;align-items:center;gap:14px}.cta-h>span{flex:none;display:flex;align-items:center;justify-content:center;width:48px;height:48px;background:#fff;border:1px solid var(--line);border-radius:8px;font-size:17px;font-weight:600;color:var(--mut)}.cta-h h1{font-size:22px}.cta-h .note{margin:2px 0 0}
+.ctas{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.cta{display:grid;grid-template:"i n v c p e x"/38px minmax(0,1.3fr) minmax(200px,1.1fr) 80px 80px 84px 14px;gap:0 18px;align-items:center;width:100%;min-height:76px;padding:14px 20px;border:0;border-top:1px solid var(--line);background:none;color:inherit;text-align:left}
+button.cta:hover{background:#F3F9FB}.cta:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}.cta b{font-weight:600}.cta.tot{background:#F8FAFC}.cta.tot .cta-n{grid-column:1/3}
+.cta-0{min-height:0;border:0;padding:11px 20px;font-size:12.5px;color:var(--mut)}.cta.cta-0 .cta-n{grid-column:1/3}.cta-0 span{font-weight:400}
+.cta-i{grid-area:i;display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:8px;color:#fff;font-size:14px;font-weight:600;object-fit:contain}
+.cta-n{grid-area:n;min-width:0}.cta-n b,.cta-n .note{display:block;overflow-wrap:anywhere}.cta-v{grid-area:v}.cta-v .kb{display:block;margin:9px 0 2px}.cta-v .row{gap:10px}
+.cta-c,.cta-p{text-align:right;font-weight:600}.cta-c{grid-area:c}.cta-p{grid-area:p}.cta small{display:none}.cta-e{grid-area:e;text-align:right}.cta i{grid-area:x;font-style:normal;font-size:20px;line-height:1;color:var(--mut)}
+@media (max-width:700px){
+  .cta-0{display:none}.cta{grid-template:"i n e x" "v v v v" "c p p p"/38px 1fr auto 12px;gap:12px;padding:14px 16px}.cta-0+.cta{border:0}
+  .cta-c,.cta-p{text-align:left;white-space:nowrap}.cta small{display:inline;margin-right:6px;font-size:12.5px;font-weight:400;color:var(--mut)}.cta-p{justify-self:end}.cta .cta-c{grid-column:1/3}.cta .cta-p{grid-column:3/5}
+}
+/* Tiendas y canales */
+.fp h3{font-size:16px}.cns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 24px}.cns button{min-height:40px;padding:0 13px;border:1px solid var(--edge);border-radius:6px;background:#fff;color:var(--ink)}.cns button:hover,.cns .on{border-color:var(--acc)}.cns span{margin-left:8px;color:var(--mut);font-size:12.5px}.cns .mas{border-style:dashed;color:var(--acc);font-weight:600}
+.cned{display:flex;gap:10px;margin:-10px 0 24px}.cned .txt{max-width:280px}.cned .btn{width:auto;padding:0 20px}.cned .out{flex:none}
+.cnb{display:flex;gap:10px;margin:12px 0}.cnf{flex:none;padding:0 14px;border:1px solid #D97706;border-radius:4px;background:#FFFBEB;color:var(--warn);font-weight:600}.cnf.on{background:#92400E;border-color:#92400E;color:#fff}
+.cnt{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,170px) 180px;gap:14px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.cnt b{font-weight:600}.cnt select{width:100%;height:42px;border:1px solid var(--edge);border-radius:4px;padding:0 8px;background:#fff;color:var(--ink);text-overflow:ellipsis}.cnt .no{border-color:#D97706;background:#FFFBEB;color:var(--warn)}
+@media (max-width:700px){.cnt{grid-template-columns:minmax(0,1fr) 150px;gap:2px 12px}.cnt select{grid-area:1/2/3/3}.cnt .note{grid-area:2/1}.cned{flex-wrap:wrap}.cned .txt{max-width:none}}
 /* Visitas */
 .vtb{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .vr{display:grid;grid-template:"i n v c m x q e"/38px minmax(110px,1fr) minmax(120px,170px) 90px 100px 100px 100px 16px;gap:0 16px;align-items:center;width:100%;padding:12px 18px;border:0;border-top:1px solid var(--line);background:none;color:inherit;text-align:right}
