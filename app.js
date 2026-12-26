@@ -138,7 +138,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b55';
+var VERSION = '26-dic b56';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -747,6 +747,8 @@ function graficoPeriodo(P, D, c, meta) {
   for (var i = 1; i < pts.length; i++) seg += '<line class="' + (pts[i].cur ? 'gl-c' : 'gl-v') + '" x1="' + pts[i - 1].x + '" y1="' + pts[i - 1].y + '" x2="' + pts[i].x + '" y2="' + pts[i].y + '"/>';
   /* El número va debajo cuando la línea llega desde arriba, para no taparla */
   var valle = function (i) {
+    /* Si la meta pasa cerca, el número va al lado contrario */
+    if (vals[i].m && Math.abs(Y(vals[i].v) - Y(vals[i].m)) < 25) return vals[i].v < vals[i].m;
     var y = Y(vals[i].v), v = [vals[i - 1], vals[i + 1]].filter(function (x) { return x && x.v !== null; });
     return y < 80 && v.length > 0 && v.reduce(function (t, x) { return t + x.v; }, 0) / v.length > vals[i].v;
   };
@@ -754,7 +756,10 @@ function graficoPeriodo(P, D, c, meta) {
   if (meta) { ms.unshift('0,' + Y(vals[0].m)); ms.push('100,' + Y(vals[vals.length - 1].m)); }
   return '<div class="gl-g" role="img" aria-label="' + esc(c[1] + ': ' + vals.filter(function (x) { return x.v !== null; }).map(function (x) { return x.n + ' ' + cifTxt(c[0], x.v); }).join(', ')) + '"><div class="gl-p"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + (meta ? '<polyline class="gl-m" points="' + ms.join(' ') + '"/>' : '') + seg + '</svg>' + vals.map(function (x, i) {
     return x.v === null ? '' : '<i class="' + (x.cur ? 'cur' : '') + '" style="left:' + X(i) + '%;top:' + Y(x.v) + '%"></i><b' + (valle(i) ? ' class="ab"' : '') + ' style="left:' + X(i) + '%;top:' + Y(x.v) + '%">' + num(x.v) + '</b>';
-  }).join('') + '</div><div class="gl-x">' + vals.map(function (x) { return '<span title="' + esc(x.n + ': ' + cifTxt(c[0], x.v) + (x.m ? ' · meta ' + cifTxt(c[0], Math.round(x.m)) : '')) + '"><span>' + esc(x.n) + '</span>' + (x.m && c[0] === 'mes' ? '<em><i>meta</i> ' + num(Math.round(x.m)) + '</em>' : '') + '</span>'; }).join('') + '</div></div>';
+  }).join('') + vals.map(function (x, i) {
+    /* La meta de venta cambia por tramo; la de porcentaje es una sola y va al final */
+    return !x.m || (c[0] !== 'mes' && i < vals.length - 1) ? '' : '<em class="' + (x.v !== null && x.v > x.m ? 'ab' : '') + '" style="left:' + X(i) + '%;top:' + Y(x.m) + '%"><u>Meta </u>' + num(Math.round(x.m)) + '</em>';
+  }).join('') + '</div><div class="gl-x">' + vals.map(function (x) { return '<span title="' + esc(x.n + ': ' + cifTxt(c[0], x.v) + (x.m ? ' · meta ' + cifTxt(c[0], Math.round(x.m)) : '')) + '"><span>' + esc(x.n) + '</span>'+ '</span>'; }).join('') + '</div></div>';
 }
 /* Meta de venta de todas las cuentas: solo si cada una tiene la suya */
 function metaTotal() { var l = habilitadas().map(function (c) { return metasDe(c).mes || 0; }); return l.indexOf(0) < 0 ? l.reduce(function (a, b) { return a + b; }, 0) : 0; }
@@ -770,7 +775,7 @@ function panelResumen() {
     var v = c[2](D.T), m = metaDe(c[0]), va = c[0] === 'mes' ? m * P.avance : m, tope = c[0] === 'mes' ? m : 100, e = una ? estMeta(v, va) : '';
     return '<div><div class="rk-l"><span>' + c[1] + '</span>' + pastilla(e) + '</div><b>' + cifTxt(c[0], v) + '</b>' + (tope ? '<div class="kb"><u class="' + e + '" style="width:' + Math.min(100, (v || 0) * 100 / tope) + '%"></u>' + (m ? '<s style="left:' + Math.min(100, va * 100 / tope) + '%"></s>' : '') + '</div>' : '') + '<span class="note">' + (m ? 'Meta ' + cifTxt(c[0], m) : 'Sin meta') + '</span></div>';
   }).join('');
-  return bar + (cif.length ? '<div class="kg">' + cards + '</div><div class="rg"><div class="box"><div class="row"><h3>' + (P.t ? 'Por mes' : 'Por semana') + '</h3>' + (metaDe(act[0]) ? '<span class="note gl"><s></s>' + (act[0] === 'mes' ? 'Meta ' + (P.t ? 'del trimestre ' : 'del mes ') : 'Meta ') + cifTxt(act[0], metaDe(act[0])) + '</span>' : '') + '</div><div class="chs">' + cif.map(function (c) { return '<button data-act="rcif" data-v="' + c[0] + '"' + (c === act ? ' class="on" aria-pressed="true"' : '') + '>' + c[1] + '</button>'; }).join('') + '</div>' + graficoPeriodo(P, D, act, metaDe(act[0])) + '</div>' +
+  return bar + (cif.length ? '<div class="kg">' + cards + '</div><div class="rg"><div class="box"><div class="row"><h3>' + (P.t ? 'Por mes' : 'Por semana') + '</h3>' + (metaDe(act[0]) ? '<span class="note gl"><s></s>' + (act[0] === 'mes' ? 'Meta ' + (P.t ? 'del trimestre ' : 'del mes ') + cifTxt(act[0], metaDe(act[0])) : 'Meta') + '</span>' : '') + '</div><div class="chs">' + cif.map(function (c) { return '<button data-act="rcif" data-v="' + c[0] + '"' + (c === act ? ' class="on" aria-pressed="true"' : '') + '>' + c[1] + '</button>'; }).join('') + '</div>' + graficoPeriodo(P, D, act, metaDe(act[0])) + '</div>' +
     '<div class="box">' + tablaPeriodo('Vendedores', 'vend', D.vend, cif, true, 'Vendedor') + '</div><div class="box">' + tablaPeriodo('Canales', 'canal', D.canal, cif, false, 'Canal') + '</div>' : '<div class="rg">') +
     '<div class="box"><h3>Quiebres por marca</h3>' + (D.marcas.length ? D.marcas.map(function (m) { var q = pct(m.q, m.c); return '<div class="qm" title="' + esc(m.q + ' de ' + m.c + ' revisiones') + '"><b>' + esc(m.n) + '</b><span class="ve-b"><u style="width:' + q + '%"></u></span><b>' + q + '%</b></div>'; }).join('') : '<p class="note">No se revisaron marcas.</p>') + '</div></div>';
 }
