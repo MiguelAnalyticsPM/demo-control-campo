@@ -28,6 +28,7 @@ var Big = (function () {
 
 var Nube = (function () {
   var sb = null, me = null, org = null;
+  var conActivo = false; /* la columna objetivos.activo existe (SQL 14) */
   var CU = {}, CUID = {}, PN = {}, URLS = {}, known = { marcas: {}, objetivos: {}, datos_adicionales: {} };
   var api = { me: null, vis: [], aus: {}, ult: {}, snap: '', syncing: false, tmr: null, refrescando: false };
 
@@ -47,7 +48,7 @@ var Nube = (function () {
     return out;
   }
   function esData(x) { return typeof x === 'string' && x.indexOf('data:image') === 0; }
-  function sig(tabla, it) { var o = { n: it.n, e: it.excepto || [] }; if (tabla === 'marcas') o.c = it.cat || ''; if (tabla === 'datos_adicionales') { o.t = it.tipo; o.a = it.alcance; o.o = it.opciones || []; o.f = !!it.foto; o.b = !!it.obligatorio; } return JSON.stringify(o); }
+  function sig(tabla, it) { var o = { n: it.n, e: it.excepto || [] }; if (tabla === 'marcas') o.c = it.cat || ''; if (tabla === 'objetivos') o.x = !!it.off; if (tabla === 'datos_adicionales') { o.t = it.tipo; o.a = it.alcance; o.o = it.opciones || []; o.f = !!it.foto; o.b = !!it.obligatorio; } return JSON.stringify(o); }
   function snapshot() { return JSON.stringify({ c: S.cfg.clientes, m: S.cfg.marcas, o: S.cfg.objetivos, x: S.cfg.extras, v: S.cfg.venta || {} }); }
 
   /* ----- Sesión ----- */
@@ -131,7 +132,7 @@ var Nube = (function () {
     known = { marcas: {}, objetivos: {}, datos_adicionales: {} };
     marcas.forEach(function (m) { cfg.marcas.push({ _id: m.id, n: m.nombre, cat: m.categoria || '', cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); });
     cfg.marcas.forEach(function (it) { known.marcas[it._id] = sig('marcas', it); });
-    objs.forEach(function (m) { cfg.objetivos.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [] }); });
+    objs.forEach(function (m) { cfg.objetivos.push({ _id: m.id, n: m.nombre, cliente: CU[m.cuenta_id], excepto: m.excepto || [], off: m.activo === false }); if ('activo' in m) conActivo = true; });
     cfg.objetivos.forEach(function (it) { known.objetivos[it._id] = sig('objetivos', it); });
     extras.forEach(function (x) { cfg.extras.push({ _id: x.id, n: x.nombre, cliente: CU[x.cuenta_id], tipo: x.tipo, alcance: x.alcance, opciones: x.opciones || [], foto: !!x.con_foto, obligatorio: !!x.obligatorio, excepto: x.excepto || [] }); });
     cfg.extras.forEach(function (it) { known.datos_adicionales[it._id] = sig('datos_adicionales', it); });
@@ -379,12 +380,14 @@ var Nube = (function () {
             it._id = uuid();
             var fila = { id: it._id, org_id: org, cuenta_id: CUID[it.cliente], nombre: it.n, excepto: it.excepto || [] };
             if (tabla === 'marcas' && it.cat) fila.categoria = it.cat;
+            if (tabla === 'objetivos' && (conActivo || it.off)) fila.activo = !it.off;
             if (tabla === 'datos_adicionales') { fila.tipo = it.tipo; fila.alcance = it.alcance; fila.opciones = it.opciones || []; fila.con_foto = !!it.foto; fila.obligatorio = !!it.obligatorio; }
             var r2 = await sb.from(tabla).insert(fila); if (r2.error) throw r2.error;
             known[tabla][it._id] = sig(tabla, it);
           } else if (known[tabla][it._id] !== sig(tabla, it)) {
             var up2 = { nombre: it.n, excepto: it.excepto || [] };
             if (tabla === 'marcas') up2.categoria = it.cat || '';
+            if (tabla === 'objetivos' && (conActivo || it.off)) up2.activo = !it.off;
             if (tabla === 'datos_adicionales') { up2.tipo = it.tipo; up2.alcance = it.alcance; up2.opciones = it.opciones || []; up2.con_foto = !!it.foto; up2.obligatorio = !!it.obligatorio; }
             var r3 = await sb.from(tabla).update(up2).eq('id', it._id); if (r3.error) throw r3.error;
             known[tabla][it._id] = sig(tabla, it);
@@ -407,7 +410,7 @@ var Nube = (function () {
       }
       api.snap = snapshot();
     } catch (e) {
-      toast(err(e));
+      toast(/activo/.test(err(e)) ? 'Falta correr el SQL 14 en Supabase para apagar objetivos' : err(e));
       try { await api.cargar({ id: me.id, email: USERS[0].email }); } catch (x) {}
     }
     cfgBusy = false;

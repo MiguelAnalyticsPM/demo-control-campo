@@ -79,7 +79,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b42';
+var VERSION = '26-dic b43';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -104,7 +104,7 @@ function pdvById(id) { return TODOS.filter(function (p) { return p.id === id; })
 function cerrada(id) { return S.hechas.indexOf(id) >= 0 || !!S.just[id]; }
 function marcas(pid) { return S.cfg.marcas.filter(function (m) { return m.cliente === miCli() && (m.excepto || []).indexOf(pid) < 0; }).map(function (m) { return { k: m.n, n: m.n }; }); }
 function objetivosHtml(pid) {
-  return S.cfg.objetivos.filter(function (m) { return m.cliente === miCli() && (m.excepto || []).indexOf(pid) < 0; }).map(function (m, i) { return (i + 1) + '. ' + esc(m.n); }).join('<br>');
+  return S.cfg.objetivos.filter(function (m) { return !m.off && m.cliente === miCli() && (m.excepto || []).indexOf(pid) < 0; }).map(function (m, i) { return (i + 1) + '. ' + esc(m.n); }).join('<br>');
 }
 function marcaOk(d, k) { var m = d.marcas[k]; return !!(m && m.expo && m.quiebre); }
 function xkey(x) { return x.cliente ? x.n + '@' + x.cliente : x.n; }
@@ -357,7 +357,7 @@ function fichaView() {
   var motivos = ui.motivos
     ? motivoBox('just', MOTIVOS, 'Motivo por el que no pudiste visitar')
     : '<button class="btn g" data-act="justificar">No pude visitar: justificar</button>';
-  var boxObj = '<div class="box"><span class="lbl">Objetivos de la visita</span>' + objetivosHtml(ui.pdv) + '</div>';
+  var objs = objetivosHtml(ui.pdv), boxObj = objs ? '<div class="box"><span class="lbl">Objetivos de la visita</span>' + objs + '</div>' : '';
   var boxCheck = '<div class="box"><span class="lbl">Check-in</span>' + checkin + '</div>';
   var boxFotos = (xvF.length ? '<div class="box"><span class="lbl">Fotos solicitadas</span>' + xvFhtml + '</div>' : '') + '<div class="box"><span class="lbl">' + (xvF.length ? 'Otras fotos de la visita' : 'Fotos de la visita') + ' (' + d.fotos.length + ')</span><div class="thumbs">' +
       d.fotos.map(function (f, i) { return '<div class="th"><img alt="Foto ' + (i + 1) + '" src="' + f + '"><button class="x" data-act="delfoto" data-i="' + i + '" aria-label="Quitar foto ' + (i + 1) + '">×</button></div>'; }).join('') +
@@ -647,6 +647,13 @@ function excelCierre() {
     ['Motivos de no venta', Object.keys(D.nventa).map(function (m) { return { 'Motivo de no venta': m, 'Tiendas': D.nventa[m] }; })],
     ['No visitados', Object.keys(D.motivos).map(function (m) { return { 'Motivo de no visita': m, 'Tiendas': D.motivos[m] }; })]
   ];
+  /* Lo apagado en Metas tampoco va en el Excel */
+  var fuera = [];
+  if (!seVe('cob')) fuera.push('Cobertura');
+  if (!seVe('pv')) { fuera.push('Con venta'); hojas = hojas.filter(function (h) { return h[0] !== 'Motivos de no venta'; }); }
+  if (!seVe('monto')) fuera.push('Monto (S/)', 'Unidades');
+  if (!seVe('expo')) fuera.push('Exhibición correcta', '% exhibición');
+  hojas.forEach(function (h) { h[1].forEach(function (f) { fuera.forEach(function (k) { delete f[k]; }); }); });
   var wb = XLSX.utils.book_new();
   hojas.forEach(function (h) { XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(h[1].length ? h[1] : [{ 'Sin datos': '' }]), h[0]); });
   guardarArchivo(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'rutacheck-cierre-' + dia + '.xlsx');
@@ -663,7 +670,12 @@ function imprimirReporte() {
 var EST = { ok: 'Bien', wa: 'Atención', ma: 'Crítico', cu: 'En curso', pa: 'Atender' };
 /* El color sale de la meta que pone cada cuenta; sin meta no hay color */
 var METAS = [['cob', 'Cobertura', 'de la ruta', 100], ['pv', 'Visitas con venta', 'de las visitas', 100], ['expo', 'Exhibición correcta', 'de las tiendas revisadas', 100], ['monto', 'Monto vendido', 'al día, todo el equipo', 0]];
-function metasDe(c) { return ((S.cfg || {}).metas || {})[c] || {}; }
+function metasCfg(c) { return ((S.cfg || {}).metas || {})[c] || {}; }
+function metaOn(c, k) { return (metasCfg(c).off || []).indexOf(k) < 0; }
+/* Metas que cuentan: las apagadas no aplican */
+function metasDe(c) { var m = metasCfg(c), o = {}; METAS.forEach(function (x) { if (m[x[0]] && metaOn(c, x[0])) o[x[0]] = m[x[0]]; }); return o; }
+/* Una cifra sale en el reporte si está activada en alguna de las cuentas que se están viendo */
+function seVe(k) { return (cliSel() ? [cliSel()] : S.cfg.clientes).some(function (c) { return metaOn(c, k); }); }
 function cuentaRep() { return cliSel() || (S.cfg.clientes.length === 1 ? S.cfg.clientes[0] : ''); }
 function estMeta(v, meta) { return !meta || v === null ? '' : v >= meta ? 'ok' : v >= meta * 0.8 ? 'wa' : 'ma'; }
 /* Con el día en curso, no llegar todavía a la meta no es una alerta */
@@ -690,29 +702,29 @@ function repCierre(dia) {
   if (!D.n) return cab + '<div class="empty"><b>No hay visitas registradas este día.</b>Elige otro día arriba.</div>';
   var P = function (x) { return x + '%'; }, N = String;
   var kp = [
-    ['Cobertura', P(T.cob || 0), conM(T.at + ' de ' + T.plan + ' tiendas', 'cob'), estCurso(T.cob, M.cob, enCurso)],
-    ['Con venta', T.pv === null ? '—' : P(T.pv), conM(T.cv + ' de ' + T.at + ' visitas', 'pv'), estMeta(T.pv, M.pv)],
-    ['Monto vendido', soles(T.monto), conM(T.cv && !T.monto ? 'sin montos registrados' : plural(T.unid, 'unidad', 'unidades'), 'monto'), estCurso(T.monto, M.monto, enCurso)],
+    ['Cobertura', P(T.cob || 0), conM(T.at + ' de ' + T.plan + ' tiendas', 'cob'), estCurso(T.cob, M.cob, enCurso), 'cob'],
+    ['Con venta', T.pv === null ? '—' : P(T.pv), conM(T.cv + ' de ' + T.at + ' visitas', 'pv'), estMeta(T.pv, M.pv), 'pv'],
+    ['Monto vendido', soles(T.monto), conM(T.cv && !T.monto ? 'sin montos registrados' : plural(T.unid, 'unidad', 'unidades'), 'monto'), estCurso(T.monto, M.monto, enCurso), 'monto'],
     ['Con quiebre', N(T.q), 'de ' + T.at + ' tiendas visitadas', T.q ? 'pa' : ''],
     ['No visitados', N(T.no), 'con motivo registrado', T.no ? 'pa' : ''],
     ['Fuera de rango', N(T.fu), 'check-ins lejos del punto', T.fu ? 'pa' : '']
-  ].map(function (k) { return '<div class="rk"><div class="rk-l"><span>' + k[0] + '</span>' + pastilla(k[3]) + '</div><div class="rk-v">' + k[1] + '</div><span class="note">' + k[2] + '</span></div>'; }).join('');
+  ].filter(function (k) { return !k[4] || seVe(k[4]); }).map(function (k) { return '<div class="rk"><div class="rk-l"><span>' + k[0] + '</span>' + pastilla(k[3]) + '</div><div class="rk-v">' + k[1] + '</div><span class="note">' + k[2] + '</span></div>'; }).join('');
   var bv = D.filas.slice().sort(function (x, y) { return (y.plan ? y.at / y.plan : 0) - (x.plan ? x.at / x.plan : 0); }).map(function (r) { var p = pct(r.at, r.plan) || 0; return { n: r.n, v: p, txt: p + '%', tip: r.at + ' de ' + r.plan + ' tiendas', e: estCurso(p, metasDe(cliV(r.n)).cob, enCurso && r.pend > 0) }; });
   var nk = Object.keys(D.nventa).sort(function (a, b) { return D.nventa[b] - D.nventa[a]; }), top = nk.slice(0, 6), resto = nk.slice(6).reduce(function (s, m) { return s + D.nventa[m]; }, 0);
   var bm = top.map(function (m) { return { n: m, v: D.nventa[m], txt: N(D.nventa[m]) }; }); if (resto) bm.push({ n: 'Otros', v: resto, txt: N(resto) });
   var mx = bm.reduce(function (s, b) { return Math.max(s, b.v); }, 0);
-  var tv = D.filas.map(function (r) { return '<tr><td><b>' + esc(r.n) + '</b></td><td class="n">' + r.at + ' de ' + r.plan + '</td><td class="n">' + r.cv + '</td><td class="n">' + (r.monto ? soles(r.monto) : '—') + '</td><td class="n">' + r.q + '</td><td class="n">' + r.no + '</td><td class="n rx">' + (r.dur ? r.dur + ' min' : '—') + '</td></tr>'; }).join('');
+  var tv = D.filas.map(function (r) { return '<tr><td><b>' + esc(r.n) + '</b></td><td class="n">' + r.at + ' de ' + r.plan + '</td>' + (seVe('pv') ? '<td class="n">' + r.cv + '</td>' : '') + (seVe('monto') ? '<td class="n">' + (r.monto ? soles(r.monto) : '—') + '</td>' : '') + '<td class="n">' + r.q + '</td><td class="n">' + r.no + '</td><td class="n rx">' + (r.dur ? r.dur + ' min' : '—') + '</td></tr>'; }).join('');
   var tm = D.marcas.map(function (m) {
     var pe = pct(m.e, m.c), s = m.pr.reduce(function (t, x) { return t + x; }, 0), mn = Math.min.apply(null, m.pr), mxp = Math.max.apply(null, m.pr);
-    return '<tr><td><b>' + esc(m.n) + '</b></td><td class="n">' + m.c + '</td><td class="n">' + (m.c ? '<i class="pt ' + estMeta(pe, metasDe(cliDe(m.n)).expo) + '"></i>' + pe + '%' : '—') + '</td><td class="n">' + (m.c ? m.q + ' de ' + m.c : '—') + '</td><td class="n">' + (m.pr.length ? 'S/ ' + (s / m.pr.length).toFixed(2) : '—') + '</td><td class="n rx">' + (m.pr.length ? mn.toFixed(2) + ' a ' + mxp.toFixed(2) : '—') + '</td></tr>';
+    return '<tr><td><b>' + esc(m.n) + '</b></td><td class="n">' + m.c + '</td>' + (seVe('expo') ? '<td class="n">' + (m.c ? '<i class="pt ' + estMeta(pe, metasDe(cliDe(m.n)).expo) + '"></i>' + pe + '%' : '—') + '</td>' : '') + '<td class="n">' + (m.c ? m.q + ' de ' + m.c : '—') + '</td><td class="n">' + (m.pr.length ? 'S/ ' + (s / m.pr.length).toFixed(2) : '—') + '</td><td class="n rx">' + (m.pr.length ? mn.toFixed(2) + ' a ' + mxp.toFixed(2) : '—') + '</td></tr>';
   }).join('');
   var tp = D.pend.slice(0, 10).map(function (r) { return '<tr><td><span class="est ' + (r.o === 2 ? 'wa' : 'ma') + '">' + r.tipo + '</span></td><td><b>' + esc(r.tienda) + '</b><br><span class="note">' + esc(r.det) + '</span></td><td>' + esc(r.vend) + '</td><td class="n rx">' + r.hora + '</td></tr>'; }).join('');
   return cab + '<div class="rks">' + kp + '</div>' +
-    '<div class="r2"><section><h3>Avance por vendedor</h3><p class="note">Tiendas visitadas sobre su ruta del día' + (M.cob ? '. La línea marca la meta de ' + M.cob + '%' : '') + '</p>' + barrasRep(bv, 100, 'Avance por vendedor', M.cob) + '</section>' +
-    '<section><h3>Motivos de no venta</h3><p class="note">' + (D.sinVenta ? plural(D.sinVenta, 'visita', 'visitas') + ' sin venta. Una visita puede tener varios motivos' : 'Todas las visitas terminaron en venta') + '</p>' + barrasRep(bm, mx, 'Motivos de no venta') + '</section></div>' +
-    (D.marcas.length ? '<section><h3>Marcas en tienda</h3><table class="rtab"><thead><tr><th>Marca</th><th class="n">Tiendas</th><th class="n">Exhibición' + (M.expo ? '<span class="rx"> (meta ' + M.expo + '%)</span>' : '') + '</th><th class="n">Quiebres</th><th class="n">Precio prom.</th><th class="n rx">Mín. a máx.</th></tr></thead><tbody>' + tm + '</tbody></table></section>' : '') +
+    '<div class="r2">' + (seVe('cob') ? '<section><h3>Avance por vendedor</h3><p class="note">Tiendas visitadas sobre su ruta del día' + (M.cob ? '. La línea marca la meta de ' + M.cob + '%' : '') + '</p>' + barrasRep(bv, 100, 'Avance por vendedor', M.cob) + '</section>' : '') +
+    (seVe('pv') ? '<section><h3>Motivos de no venta</h3><p class="note">' + (D.sinVenta ? plural(D.sinVenta, 'visita', 'visitas') + ' sin venta. Una visita puede tener varios motivos' : 'Todas las visitas terminaron en venta') + '</p>' + barrasRep(bm, mx, 'Motivos de no venta') + '</section>' : '') + '</div>' +
+    (D.marcas.length ? '<section><h3>Marcas en tienda</h3><table class="rtab"><thead><tr><th>Marca</th><th class="n">Tiendas</th>' + (seVe('expo') ? '<th class="n">Exhibición' + (M.expo ? '<span class="rx"> (meta ' + M.expo + '%)</span>' : '') + '</th>' : '') + '<th class="n">Quiebres</th><th class="n">Precio prom.</th><th class="n rx">Mín. a máx.</th></tr></thead><tbody>' + tm + '</tbody></table></section>' : '') +
     '<section><h3>Por atender</h3>' + (tp ? '<table class="rtab"><thead><tr><th>Tipo</th><th>Tienda</th><th>Vendedor</th><th class="n rx">Hora</th></tr></thead><tbody>' + tp + '</tbody></table>' + (D.pend.length > 10 ? '<p class="note">Y ' + (D.pend.length - 10) + ' más. La lista completa está en el Excel.</p>' : '') : '<p class="note">Nada pendiente: sin quiebres, sin tiendas no visitadas y todos los check-ins en rango.</p>') + '</section>' +
-    '<section><h3>Detalle por vendedor</h3><table class="rtab"><thead><tr><th>Vendedor</th><th class="n">Visitas</th><th class="n">Ventas</th><th class="n">Monto</th><th class="n">Quiebres</th><th class="n">No visit.</th><th class="n rx">En tienda</th></tr></thead><tbody>' + tv + '</tbody></table></section>' +
+    '<section><h3>Detalle por vendedor</h3><table class="rtab"><thead><tr><th>Vendedor</th><th class="n">Visitas</th>' + (seVe('pv') ? '<th class="n">Ventas</th>' : '') + (seVe('monto') ? '<th class="n">Monto</th>' : '') + '<th class="n">Quiebres</th><th class="n">No visit.</th><th class="n rx">En tienda</th></tr></thead><tbody>' + tv + '</tbody></table></section>' +
     '<p class="rep-f">Generado con Rutacheck el ' + new Date().toLocaleDateString('es-PE') + ', ' + hhmm(Date.now()) + '</p>';
 }
 function panelReportes() {
@@ -839,13 +851,21 @@ function cfgLista(t, lista) {
   }).join('');
 }
 
+function filaObj(o) {
+  return '<div class="oi" data-n="' + esc(o.n) + '"><input class="ot" maxlength="120" placeholder="Escribe el objetivo" aria-label="Objetivo" value="' + esc(o.n) + '"><input class="tg" type="checkbox" aria-label="Mostrar al vendedor"' + (o.off ? '' : ' checked') + '><button class="ox" data-act="objdel" aria-label="Quitar objetivo">×</button></div>';
+}
+/* Agregar y quitar cambian solo la lista en pantalla; recién se guarda con el botón */
+function agregarObj(ci) {
+  var l = document.getElementById('objl_' + ci); l.insertAdjacentHTML('beforeend', filaObj({ n: '' })); l.dataset.cambio = '1';
+  l.lastElementChild.querySelector('.ot').focus();
+}
 function objBox() {
   var cs = cliSel() ? [cliSel()] : S.cfg.clientes;
   return cs.map(function (c) {
     var ci = S.cfg.clientes.indexOf(c), obs = S.cfg.objetivos.filter(function (x) { return x.cliente === c; });
     var ex = obs.filter(function (x) { return (x.excepto || []).length; }).length;
     return (cs.length > 1 ? '<div class="note" style="margin-top:8px"><b>' + esc(c) + '</b></div>' : '') +
-      '<textarea id="objtxt_' + ci + '" class="txt" rows="' + Math.max(3, obs.length + 1) + '" placeholder="Un objetivo por línea">' + esc(obs.map(function (x) { return x.n; }).join('\n')) + '</textarea>' +
+      '<div class="ol" id="objl_' + ci + '">' + obs.map(filaObj).join('') + '</div><button class="oadd" data-act="objadd" data-i="' + ci + '">+ Agregar objetivo</button>' +
       '<div class="fsv"><button class="btn" data-act="objsave" data-c="' + esc(c) + '">Guardar</button><button class="out" data-act="objex" data-c="' + esc(c) + '">Excepciones por punto' + (ex ? ' (' + ex + ')' : '') + '</button></div>' +
       (ui.objOpen === c ? '<div style="margin-top:8px">' + cfgLista('o', S.cfg.objetivos) + '</div>' : '');
   }).join('');
@@ -856,7 +876,7 @@ function ventaBox() {
   return cs.map(function (c) {
     var ci = S.cfg.clientes.indexOf(c), v = vcfg(c);
     return (cs.length > 1 ? '<div class="note" style="margin-top:8px"><b>' + esc(c) + '</b></div>' : '') +
-      [['vmon_', v.monto, 'Pedir monto vendido (S/)'], ['vuni_', v.unid, 'Pedir unidades vendidas'], ['vfot_', v.fotos, 'Pedir fotos de la visita']].map(function (x) { return '<label class="sw"><span>' + x[2] + '</span><input type="checkbox" id="' + x[0] + ci + '"' + (x[1] ? ' checked' : '') + '></label>'; }).join('') +
+      [['vmon_', v.monto, 'Pedir monto vendido (S/)'], ['vuni_', v.unid, 'Pedir unidades vendidas'], ['vfot_', v.fotos, 'Pedir fotos de la visita']].map(function (x) { return '<label class="sw"><span>' + x[2] + '</span><input class="tg" type="checkbox" id="' + x[0] + ci + '"' + (x[1] ? ' checked' : '') + '></label>'; }).join('') +
       '<label for="vtxt_' + ci + '" style="display:block;margin:20px 0 8px"><b style="font-weight:600">Motivos de no venta</b><br><span class="note">Uno por línea. "Otro motivo" se agrega solo.</span></label>' +
       '<textarea id="vtxt_' + ci + '" class="txt" rows="' + Math.max(4, v.motivos.length + 1) + '">' + esc(v.motivos.join('\n')) + '</textarea>' +
       '<div class="fsv"><button class="btn" data-act="ventasave" data-c="' + esc(c) + '">Guardar</button></div>';
@@ -866,16 +886,17 @@ function ventaBox() {
 function metasBox() {
   var cs = cliSel() ? [cliSel()] : S.cfg.clientes;
   return cs.map(function (c) {
-    var i = S.cfg.clientes.indexOf(c), m = metasDe(c);
+    var i = S.cfg.clientes.indexOf(c), m = metasCfg(c);
     return (cs.length > 1 ? '<div class="note" style="margin:14px 0 8px"><b>' + esc(c) + '</b></div>' : '') + '<div class="mg">' + METAS.map(function (x) {
       var id = 'mt_' + i + '_' + x[0];
-      return '<label class="mc" for="' + id + '"><b>' + x[1] + '</b><span class="note">' + x[2] + '</span><span class="mi">' + (x[3] ? '' : '<i>S/</i>') + '<input id="' + id + '" type="number" inputmode="numeric" min="1"' + (x[3] ? ' max="' + x[3] + '"' : '') + ' placeholder="—" value="' + esc(m[x[0]] || '') + '">' + (x[3] ? '<i>%</i>' : '') + '</span></label>';
+      return '<div class="mc"><div class="mh"><label for="' + id + '"><b>' + x[1] + '</b><span class="note">' + x[2] + '</span></label><input class="tg" type="checkbox" id="mo_' + i + '_' + x[0] + '" aria-label="Mostrar ' + x[1] + ' en el reporte"' + (metaOn(c, x[0]) ? ' checked' : '') + '></div><label class="mi" for="' + id + '">' + (x[3] ? '' : '<i>S/</i>') + '<input id="' + id + '" type="number" inputmode="numeric" min="1"' + (x[3] ? ' max="' + x[3] + '"' : '') + ' placeholder="—" aria-label="Meta de ' + x[1] + '" value="' + esc(m[x[0]] || '') + '">' + (x[3] ? '<i>%</i>' : '') + '</label></div>';
     }).join('') + '</div><div class="fsv"><button class="btn" data-act="metasave" data-c="' + esc(c) + '">Guardar</button></div>';
   }).join('') + '<div class="lg"><span>' + pastilla('ok') + ' llega a la meta</span><span>' + pastilla('wa') + ' desde el 80% de la meta</span><span>' + pastilla('ma') + ' menos que eso</span></div>';
 }
 function guardarMetas(c) {
-  var i = S.cfg.clientes.indexOf(c), o = {}, mal = '';
+  var i = S.cfg.clientes.indexOf(c), o = { off: [] }, mal = '';
   METAS.forEach(function (x) {
+    if (!document.getElementById('mo_' + i + '_' + x[0]).checked) o.off.push(x[0]);
     var e = document.getElementById('mt_' + i + '_' + x[0]), t = e.value.trim(), n = Number(t);
     if (!t && !(e.validity && e.validity.badInput)) return;
     if (!t || !(n > 0) || (x[3] && n > x[3])) mal = mal || x[1] + ': escribe un número ' + (x[3] ? 'del 1 al 100' : 'mayor que 0'); else o[x[0]] = Math.round(n) || 1;
@@ -886,11 +907,11 @@ function guardarMetas(c) {
 }
 function panelForm() {
   var mias = function (l) { return l.filter(function (x) { return !cliSel() || x.cliente === cliSel(); }).length; };
-  var nm = (cliSel() ? [cliSel()] : S.cfg.clientes).reduce(function (t, c) { return t + METAS.filter(function (x) { return metasDe(c)[x[0]]; }).length; }, 0);
-  var no = mias(S.cfg.objetivos), nk = mias(S.cfg.marcas), nx = mias(S.cfg.extras);
+  var nm = (cliSel() ? [cliSel()] : S.cfg.clientes).reduce(function (t, c) { return t + METAS.filter(function (x) { return metaOn(c, x[0]); }).length; }, 0);
+  var no = mias(S.cfg.objetivos.filter(function (o) { return !o.off; })), nk = mias(S.cfg.marcas), nx = mias(S.cfg.extras);
   var SEC = [
-    ['obj', 'Objetivos', no ? plural(no, 'objetivo', 'objetivos') : 'Sin objetivos', 'Lo que el vendedor ve al abrir la tienda. Uno por línea.', 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2'],
-    ['metas', 'Metas', nm ? plural(nm, 'meta puesta', 'metas puestas') : 'Sin metas', 'Opcionales. Dan el color a tus reportes.', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
+    ['obj', 'Objetivos', no ? plural(no, 'activo', 'activos') : 'Ninguno activo', 'Lo que el vendedor ve al abrir la tienda. Lo que apagues no le sale.', 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2'],
+    ['metas', 'Metas', nm ? plural(nm, 'activa', 'activas') : 'Ninguna activa', 'Lo que apagues no sale en los reportes. Sin número, sale sin color.', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
     ['venta', 'Venta y fotos', cliSel() ? plural(vcfg(cliSel()).motivos.length, 'motivo', 'motivos') + ' de no venta' : 'Por cuenta', 'Lo que se le pide al vendedor en cada visita.', 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
     ['marcas', 'Marcas', nk ? plural(nk, 'marca', 'marcas') : 'Sin marcas', 'Las que se revisan en cada tienda.', 'M4 12V4h8l8 8-8 8zM8 8h.01'],
     ['datos', 'Datos adicionales', nx ? plural(nx, 'dato', 'datos') : 'Ninguno todavía', 'Algo propio de tu cuenta, por ejemplo material POP o frentes en góndola.', 'M12 5v14M5 12h14']
@@ -908,7 +929,7 @@ function secForm(k) {
 }
 /* true si en la sección abierta hay algo escrito que todavía no se guardó */
 function sinGuardar() {
-  return Array.prototype.some.call(document.querySelectorAll('.fp textarea,.fp .mi input,.fp .sw input'), function (e) { return e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.value !== e.defaultValue; });
+  return !!document.querySelector('.fp [data-cambio]') || Array.prototype.some.call(document.querySelectorAll('.fp textarea,.fp .mi input,.fp .tg,.fp .ot'), function (e) { return e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.value !== e.defaultValue; });
 }
 function salirSeccion() {
   if (!sinGuardar() || ui.avisado) { ui.avisado = false; return true; }
@@ -1150,12 +1171,15 @@ document.addEventListener('click', function (e) {
     save(); toast('Venta guardada');
   }
   else if (a === 'objex') ui.objOpen = ui.objOpen === b.dataset.c ? null : b.dataset.c;
+  else if (a === 'objadd') { agregarObj(b.dataset.i); return; }
+  else if (a === 'objdel') { var fo = b.closest('.oi'); fo.parentNode.dataset.cambio = '1'; fo.remove(); return; }
   else if (a === 'objsave') {
-    var cuO = b.dataset.c, ta = document.getElementById('objtxt_' + S.cfg.clientes.indexOf(cuO));
-    var lines = ta ? ta.value.split('\n').map(function (z) { return z.trim(); }).filter(Boolean) : [];
-    if (!lines.length) { toast('Escribe al menos un objetivo'); return; }
-    var prev = S.cfg.objetivos.filter(function (x) { return x.cliente === cuO; }), nuevos = [];
-    lines.forEach(function (ln) { if (nuevos.some(function (x) { return x.n === ln; })) return; var p0 = prev.filter(function (x) { return x.n === ln; })[0]; if (p0) nuevos.push(p0); else nuevos.push({ n: ln, cliente: cuO, excepto: [] }); });
+    var cuO = b.dataset.c, prev = S.cfg.objetivos.filter(function (x) { return x.cliente === cuO; }), nuevos = [];
+    document.querySelectorAll('#objl_' + S.cfg.clientes.indexOf(cuO) + ' .oi').forEach(function (f) {
+      var n = f.querySelector('.ot').value.trim(); if (!n || nuevos.some(function (x) { return x.n === n; })) return;
+      var p0 = prev.filter(function (x) { return x.n === f.dataset.n; })[0] || { cliente: cuO, excepto: [] };
+      nuevos.push(Object.assign({}, p0, { n: n, off: !f.querySelector('.tg').checked }));
+    });
     S.cfg.objetivos = S.cfg.objetivos.filter(function (x) { return x.cliente !== cuO; }).concat(nuevos); ui.objOpen = null; save(); toast('Objetivos guardados');
   }
   else if (a === 'exp') { var kx = b.dataset.t + b.dataset.i; ui.exp = ui.exp === kx ? null : kx; ui.q = ''; }
@@ -1308,3 +1332,8 @@ if (CLOUD) {
     if (c) c.insertAdjacentHTML('afterend', '<p class="note">Está tardando más de lo normal (paso: ' + esc(Nube.paso) + ').</p><button class="btn" data-act="reintentar">Reintentar desde cero</button>');
   }, 12000);
 } else render();
+
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter' || !e.target.classList || !e.target.classList.contains('ot')) return;
+  e.preventDefault(); if (e.target.value.trim()) agregarObj(e.target.closest('.ol').id.slice(5));
+});
