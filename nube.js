@@ -57,7 +57,7 @@ var Nube = (function () {
   api.paso = 'inicio';
   var CK = 'demo_v1f_cache';
   function guardarCache() {
-    try { localStorage.setItem(CK, JSON.stringify({ me: me, org: org, CU: CU, CUID: CUID, PN: PN, known: known, cfg: S.cfg, vends: VENDS, todos: TODOS, ruta: PUNTOS, geo: S.geo, email: USERS[0] && USERS[0].email })); } catch (e) {}
+    try { localStorage.setItem(CK, JSON.stringify({ me: me, org: org, CU: CU, CUID: CUID, PN: PN, known: known, cfg: S.cfg, vends: VENDS, todos: TODOS, ruta: PUNTOS, rp: RP, geo: S.geo, email: USERS[0] && USERS[0].email })); } catch (e) {}
   }
   function leerCache() { try { return JSON.parse(localStorage.getItem(CK) || 'null'); } catch (e) { return null; } }
   function restaurar(c) {
@@ -66,6 +66,7 @@ var Nube = (function () {
     VENDS.length = 0; c.vends.forEach(function (x) { VENDS.push(x); });
     TODOS.length = 0; c.todos.forEach(function (x) { TODOS.push(x); });
     PUNTOS.length = 0; c.ruta.forEach(function (x) { PUNTOS.push(x); });
+    RP = c.rp || { v: {}, x: {}, c: {}, h: {} }; if (!c.rp && me.rol === 'vendedor') { RP.c[me.nombre] = c.ruta.map(function (p) { return p.id; }); c.ruta.forEach(function (p) { RP.h[p.id] = p.hora; }); }
     USERS.length = 0; USERS.push({ email: c.email, name: me.nombre, role: me.rol }); S.user = c.email;
     S.cola = (S.cola || []).filter(function (v) { return v.vid === me.id; }); S.colaA = (S.colaA || []).filter(function (a) { return a.vid === me.id; });
     api.modoOffline = true; api.aus = api.aus || {};
@@ -154,11 +155,10 @@ var Nube = (function () {
       TODOS.push({ id: p.id, name: p.nombre, addr: p.direccion || '', distrito: p.distrito || '', zona: p.zona || '', cadena: p.cadena || '', v: duenio[p.id] || '', ctas: ctas[p.id] || [], hora: '' });
       if (p.lat != null) S.geo[p.id] = { lat: p.lat, lng: p.lng };
     });
-    PUNTOS.length = 0;
-    ruta.filter(function (r) { return r.vendedor_id === me.id; }).sort(function (a, b) { return a.orden - b.orden; }).forEach(function (r) {
-      var p = TODOS.filter(function (x) { return x.id === r.punto_id; })[0];
-      if (p) PUNTOS.push(Object.assign({}, p, { hora: r.hora || '', v: me.nombre }));
-    });
+    RP = { v: {}, x: {}, c: {}, h: {} }; PERC = {};
+    ruta.slice().sort(function (a, b) { return a.orden - b.orden; }).forEach(function (r) { var n = PN[r.vendedor_id]; if (!n) return; (RP.c[n] = RP.c[n] || []).push(r.punto_id); if (r.vendedor_id === me.id) RP.h[r.punto_id] = r.hora || ''; });
+    VENDS.forEach(function (v) { RP.c[v.n] = RP.c[v.n] || []; });
+    api.paso = 'rutas'; await api.leerPlan();
     S.cola = (S.cola || []).filter(function (v) { return v.vid === me.id; });
     S.colaA = (S.colaA || []).filter(function (a) { return a.vid === me.id; });
     if (S.startedAt && fecha(S.startedAt) !== hoy()) { S.started = false; S.startedAt = null; }
@@ -178,6 +178,35 @@ var Nube = (function () {
     if (r.error) toast(err(r.error)); else { toast('Cuenta agregada'); await api.cargar({ id: me.id, email: USERS[0].email }); }
     render();
   };
+
+  /* ----- Plan de rutas (SQL 17). Sin esas tablas, a cada vendedor le tocan todas sus tiendas ----- */
+  var cambiosPlan = 0, porGuardar = 0;
+  function sinTabla(e) { return /ruta_plan|ruta_cambios/.test(err(e)); }
+  function idVend(n) { var v = VENDS.filter(function (x) { return x.n === n; })[0]; if (!v) throw new Error('No se encontró al vendedor'); return v.id; }
+  function guardoPlan(r) { if (r.error) throw new Error(sinTabla(r.error) ? 'Falta correr el SQL 17 en Supabase para cambiar rutas' : err(r.error)); }
+  /* Lo que se toca en pantalla se ve antes de guardarse; mientras tanto, lo que llegue de la nube no lo pisa */
+  api.guardandoPlan = function (fn) { cambiosPlan++; porGuardar++; return function () { return fn().finally(function () { porGuardar--; }); }; };
+  /* Cambios de fecha entre a y b (b puede faltar) */
+  function pedirCambios(a, b) { return todas(function () { var q = sb.from('ruta_cambios').select('*').gte('fecha', a); return (b ? q.lt('fecha', b) : q).order('id'); }); }
+  function ponerCambios(l, a, b) {
+    Object.keys(RP.x).forEach(function (k) { var f = k.split('|').pop(); if (f >= a && (!b || f < b)) delete RP.x[k]; });
+    l.forEach(function (r) { var k = PN[r.vendedor_id] + '|' + r.fecha; (RP.x[k] = RP.x[k] || {})[r.punto_id] = r.accion === 'menos' ? -1 : 1; });
+  }
+  api.leerPlan = async function () {
+    var n0 = cambiosPlan, d0 = masDias(hoy(), -31), pl, cb;
+    try { var R = await Promise.all([todas(function () { return sb.from('ruta_plan').select('*').order('id'); }), pedirCambios(d0)]); pl = R[0]; cb = R[1]; }
+    catch (e) { if (sinTabla(e)) { RP.falta = true; return; } throw e; }
+    if (n0 !== cambiosPlan || porGuardar) return;
+    RP.falta = false; RP.v = {};
+    pl.forEach(function (r) { var n = PN[r.vendedor_id]; if (n) (RP.v[n] = RP.v[n] || []).push({ d: r.desde, t: r.tipo, c: r.cada, s: r.tiendas || {} }); });
+    ponerCambios(cb, d0);
+  };
+  api.planSet = async function (n, r) { guardoPlan(await sb.from('ruta_plan').upsert({ org_id: org, vendedor_id: idVend(n), desde: r.d, tipo: r.t, cada: r.c, tiendas: r.s }, { onConflict: 'vendedor_id,desde' })); };
+  api.cambioSet = async function (n, id, k, a) {
+    var v = idVend(n);
+    guardoPlan(a ? await sb.from('ruta_cambios').upsert({ org_id: org, vendedor_id: v, punto_id: id, fecha: k, accion: a > 0 ? 'mas' : 'menos' }, { onConflict: 'vendedor_id,punto_id,fecha' }) : await sb.from('ruta_cambios').delete().eq('vendedor_id', v).eq('punto_id', id).eq('fecha', k));
+  };
+  api.asignar = async function (n, id) { guardoPlan(await sb.from('ruta_puntos').upsert({ org_id: org, vendedor_id: idVend(n), punto_id: id, orden: 999 }, { onConflict: 'vendedor_id,punto_id' })); };
 
   /* ----- Leer visitas ----- */
   async function firmar(paths) {
@@ -244,6 +273,7 @@ var Nube = (function () {
   };
   /* Para Resumen y reportes de meses pasados: solo cifras, sin fotos */
   api.leerPeriodo = async function (a, b) {
+    if (!RP.falta) { var c1 = dkey(a), c2 = [masDias(hoy(), -31), dkey(b)].sort()[0]; if (c1 < c2) ponerCambios(await pedirCambios(c1, c2), c1, c2); }
     var q = function (t, campos) { return todas(function () { return sb.from(t).select(campos).gte('inicio', iso(a)).lt('inicio', iso(b)).order('id'); }); };
     var R = await Promise.all([q('visitas', 'id,punto_id,vendedor_id,inicio,estado,motivo_no_visita,venta,monto_venta,unidades_venta'), q('visita_marcas', 'id,visita_id,marca_id,exhibicion_correcta,quiebre,precio' + (S.cfg.med ? ',medidas' : ''))]);
     var mid = {}, mv = {}; S.cfg.marcas.forEach(function (m) { mid[m._id] = m.n; });
@@ -254,6 +284,7 @@ var Nube = (function () {
     if (api.refrescando) return; api.refrescando = true;
     try {
       var vendedor = me.rol !== 'gerente';
+      if (!primera) await api.leerPlan();
       var vs = await api.leer(31, vendedor);
       var au = await sb.from('ausencias').select('*').gte('fecha', fecha(Date.now())).order('id');
       api.aus = {}; (au.data || []).forEach(function (a) { api.aus[PN[a.vendedor_id] || '?'] = a.motivo; });
