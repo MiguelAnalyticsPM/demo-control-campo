@@ -120,7 +120,8 @@ function ejemploCanal(v, p) {
   Object.keys(v.marcas).forEach(function (k) {
     var m = v.marcas[k], h = hash(v.id + k), sg = { 'Marca A': 5, 'Marca B': 8.5, 'Marca C': 5.5, 'Marca D': 9 }[k] || 5, n = function (d, t) { return Math.floor(h / d) % 100 < t; };
     if (hay('disp')) m.disp = m.quiebre === 'Sí' ? 'No hay' : n(3, 18) ? 'Queda poco' : 'Hay'; else m.quiebre = '';
-    if (hay('precio')) m.precio = (sg * ((p.id === 7 && k === 'Marca A') || n(7, 16) ? (h % 3 ? 1.12 : 0.9) : 1)).toFixed(2); else delete m.precio;
+    if (hay('precio')) m.precio = (sg * ((p.id === 7 && k === 'Marca A') || (hash(p.id + k) % 6 === 1 && new Date(v.ts).getDate() > 9) ? 1.12 : n(7, 10) ? (h % 3 ? 1.12 : 0.9) : 1)).toFixed(2); else delete m.precio;
+    if (hay('precio') && Number(m.precio) !== sg) { m.pa = n(29, 72) ? (p.cadena === 'Autoservicios' && n(31, 50) ? 'Corregido' : 'Sugerido') : n(37, 40) ? 'No pude' : undefined; if (!m.pa) delete m.pa; }
     if (!hay('expo')) m.expo = '';
     if (hay('gond')) { m.ft = 12 + h % 14; m.f = Math.max(1, Math.round(m.ft * (0.22 + h % 17 / 100))); }
     if (hay('plano')) m.plano = n(11, 74) ? 'Sí' : 'No'; if (hay('promo')) m.promo = n(13, 86) ? 'Sí' : 'No';
@@ -138,7 +139,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b56';
+var VERSION = '26-dic b57';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -204,7 +205,7 @@ function ultimo(pid, marca) {
   var h = hash(marca) + pid * 7;
   return { expo: h % 3 === 0 ? 'No' : 'Sí', quiebre: h % 4 === 0 ? 'Sí' : 'No', precio: (({ 'Marca A': 5, 'Marca B': 8.5, 'Marca C': 5.5, 'Marca D': 9 }[marca] || 5) * 1).toFixed(2), dias: 3 + (h % 5) * 2 };
 }
-function haceTxt(u) { if (u.sin) return 'primera vez'; if (u.ts) { var m = Math.round((Date.now() - u.ts) / 60000); return m < 1 ? 'hace un momento' : (m < 60 ? 'hace ' + m + ' min' : 'hoy'); } return 'hace ' + u.dias + ' días'; }
+function haceTxt(u) { if (u.sin) return 'primera vez'; if (u.ts) { var m = Math.round((Date.now() - u.ts) / 60000); if (dkey(u.ts) !== hoy()) { var dd = Math.max(1, Math.round((new Date(hoy() + 'T12:00:00') - new Date(dkey(u.ts) + 'T12:00:00')) / 86400000)); return dd === 1 ? 'ayer' : 'hace ' + dd + ' días'; } return m < 1 ? 'hace un momento' : (m < 60 ? 'hace ' + m + ' min' : 'hoy'); } return 'hace ' + u.dias + ' días'; }
 function noVis(m) { return { dur: 0, estado: 'no', motivo: m, venta: '', nv: [], otro: '', marcas: {}, fotos: [], extra: {} }; }
 var SEEDV = (function () {
   var out = [], s = 7;
@@ -400,7 +401,8 @@ function preguntasMarca(p, k, m, u) {
   var num = function (id, lab, v, ph) { return '<input id="' + id + '" class="txt" inputmode="' + (id === 'pr' ? 'decimal' : 'numeric') + '" maxlength="8" aria-label="' + lab + '" placeholder="' + ph + '" value="' + esc(v === undefined ? '' : v) + '">'; };
   var F = {
     disp: function () { return q('Disponibilidad', ops('disp', medOk() ? ['Hay', 'Queda poco', 'No hay'] : ['Hay', 'No hay'], medOk() ? ['ok', 'wa', 'ma'] : ok), ult(dispDe(u))); },
-    precio: function () { return q('Precio en tienda (S/)' + (p.cadena === 'Cadenas de farmacias' ? '' : ' <i>opcional</i>'), num('pr', 'Precio en tienda en soles', m.precio, u.precio || '0.00') + '<div id="pral">' + avisoPrecio(p, k, m) + '</div>', ult(u.precio ? 'S/ ' + u.precio : '')) +
+    precio: function () { return q('Precio en tienda (S/)' + (p.cadena === 'Cadenas de farmacias' ? '' : ' <i>opcional</i>'), num('pr', 'Precio en tienda en soles', m.precio, u.precio || '0.00') + '<div id="pral">' + avisoPrecio(p, k, m) + '</div>', ult(u.precio ? 'S/ ' + u.precio + (precioAntes(p, k) ? ', ' + precioEs(precioAntes(p, k)).toLowerCase() + (u.pa === 'Sugerido' ? '. Se sugirió el cambio' : '') : '') : '')) +
+      (medOk() && difFuera(M, k, m.precio) ? q('¿Qué hiciste con el precio?', '<div class="mo">' + accionesPrecio(p).map(function (o) { return '<button data-act="mans" data-k="pa" data-v="' + o + '" aria-pressed="' + (m.pa === o) + '"' + (m.pa === o ? ' class="' + (o === 'No pude' ? 'wa' : 'ok') + '"' : '') + '>' + PACC[o] + '</button>'; }).join('') + '</div>') : '') +
       (difFuera(M, k, m.precio) || (m.extra || {})[FOTOP] ? '<div class="q-row"><span>' + FOTOP + (p.cadena === 'Cadenas de farmacias' ? '<br><span class="gris">Sirve de prueba para tu central</span>' : '') + '</span>' + xctl({ n: FOTOP, tipo: 'Foto' }, (m.extra || {})[FOTOP], 'm') + '</div>' : ''); },
     expo: function () { return q('Exhibición correcta', ops('expo', sn, ok), ult(u.expo)); },
     gond: function () { return q('Participación en góndola', '<div class="mo">' + num('gf', 'Frentes de tu marca', m.f, 'Tus frentes') + num('gt', 'Total de frentes de la góndola', m.ft, 'Total de frentes') + '</div><div id="goal" class="gris">' + avisoGondola(m) + '</div>'); },
@@ -413,11 +415,16 @@ function preguntasMarca(p, k, m, u) {
   return M.on.map(function (x) { return F[x] ? F[x]() : ''; }).join('');
 }
 var FOTOP = 'Foto del precio';
+/* La diferencia que tenía en la visita anterior; 0 si estaba igual o no se sabe */
+function precioAntes(p, k) { var u = ultimo(p.id, k); return u.sin || u.pa === 'Corregido' ? 0 : difFuera(medirPto(p), k, u.precio); }
 function difFuera(M, k, precio) { return difPrecio(M, k, precio) || 0; }
+/* Qué hizo el vendedor con un precio distinto al sugerido. En las cadenas solo puede sugerir el cambio */
+var PACC = { 'Sugerido': 'Sugerí el cambio', 'Corregido': 'Lo corregí yo', 'No pude': 'No pude avisar' };
+function accionesPrecio(p) { return p.cadena === 'Autoservicios' ? ['Corregido', 'Sugerido', 'No pude'] : ['Sugerido', 'No pude']; }
 function avisoPrecio(p, k, m) {
   var M = medirPto(p), g = sugerido(M, k), d = difFuera(M, k, m.precio); if (!g) return '';
   if (!Number(m.precio)) return '<span class="gris">Sugerido: S/ ' + g.toFixed(2) + '</span>';
-  return d ? '<span class="err">' + precioEs(d) + ' del sugerido (S/ ' + g.toFixed(2) + ')' + (p.cadena === 'Autoservicios' ? '' : '. Sugiérele el cambio a la persona encargada.') + '</span>' : '<span class="pok">Igual al sugerido (S/ ' + g.toFixed(2) + ')</span>';
+  return d ? '<span class="err">' + precioEs(d) + ' del sugerido (S/ ' + g.toFixed(2) + ')' + (p.cadena === 'Autoservicios' ? '' : '. Sugiérele el cambio a la persona encargada.') + '</span>' : '<span class="pok">Igual al sugerido (S/ ' + g.toFixed(2) + ')' + (precioAntes(p, k) ? '. Ya lo corrigieron.' : '') + '</span>';
 }
 function avisoGondola(m) { return Number(m.ft) > 0 && m.f !== undefined && m.f !== '' ? Number(m.f) > Number(m.ft) ? '<span class="err">Tus frentes no pueden ser más que el total</span>' : Math.round(m.f * 100 / m.ft) + '% de la góndola' : ''; }
 function fichaView() {
@@ -850,9 +857,44 @@ function excelMarcaZona() {
   var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas.length ? filas : [{ 'Sin datos': '' }]), 'Marca y ' + R.dim[1].toLowerCase());
   guardarArchivo(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'rutacheck-marca-' + R.dim[0] + '-' + dkey(P.ini).slice(0, 7) + (P.t ? '-trimestre' : '') + '.xlsx');
 }
+/* ---------- Seguimiento de precios: qué tiendas se salieron del sugerido y si ya lo corrigieron ---------- */
+var ESTP = { igual: ['Sigue igual', 'ma', 0], sin: ['Sin avisar', 'ma', 1], sug: ['Cambio sugerido', 'wa', 2], ok: ['Corregido', 'ok', 3] };
+function datosPrecio(P, vis) {
+  var pto = {}, abierto = {}, D = datosPeriodo(P, vis); TODOS.forEach(function (p) { pto[p.id] = p; });
+  D.vs.filter(atendida).sort(function (a, b) { return a.ts - b.ts; }).forEach(function (v) {
+    var p = pto[v.pdv]; if (!p || (ui.rcan && p.cadena !== ui.rcan)) return; var M = medirDe(cliV(v.vend), p.cadena); if (M.on.indexOf('precio') < 0) return;
+    kk(v).forEach(function (k) {
+      var m = v.marcas[k], d = difPrecio(M, k, m.precio), i = v.pdv + '|' + k, x = abierto[i]; if (d === null) return;
+      if (!d) { if (x && !x.fin) x.fin = v.ts; return; }
+      /* Si ya se había corregido y volvió a cambiar, se cuenta desde el nuevo cambio */
+      if (!x || x.fin) x = abierto[i] = { p: p, k: k, ini: v.ts, sug: 0, vis: 0, despues: false };
+      x.vis++; x.d = d; x.precio = Number(m.precio); x.g = sugerido(M, k); x.vend = v.vend; if (x.sug) x.despues = true;
+      if (m.pa === 'Sugerido') x.sug++; if (m.pa === 'Corregido') x.fin = v.ts;
+    });
+  });
+  var G = {}; Object.keys(abierto).forEach(function (i) { var x = abierto[i], c = x.p.cadena || 'Sin canal'; x.e = x.fin ? 'ok' : x.despues ? 'igual' : x.sug ? 'sug' : 'sin'; (G[c] = G[c] || []).push(x); });
+  return Object.keys(G).sort().map(function (c) { return { n: c, l: G[c].sort(function (a, b) { return ESTP[a.e][2] - ESTP[b.e][2] || a.ini - b.ini; }) }; });
+}
+function repPrecio(P, vis) {
+  var G = datosPrecio(P, vis), cab = cabeceraRep('Seguimiento de precios', P.txt + (/\d/.test(P.txt) ? '' : ' ' + P.ini.getFullYear()));
+  if (!G.length) return cab + '<div class="empty"><b>No hay precios distintos al sugerido en este periodo.</b></div>';
+  return cab + G.map(function (g) {
+    return '<section><h3>' + esc(g.n) + '</h3><table class="rtab fija rpre"><thead><tr><th>Tienda</th><th class="n">Sugerido</th><th class="n">En tienda</th><th class="n">Desde</th><th class="n">Estado</th></tr></thead><tbody>' + g.l.map(function (x) {
+      return '<tr><td><b>' + esc(x.p.name) + '</b><span class="note">' + esc(x.k) + '</span></td><td class="n">' + x.g.toFixed(2) + '</td><td class="n"><b>' + x.precio.toFixed(2) + '</b><span class="note">' + precioEs(x.d) + '</span></td><td class="n">' + fechaTxt(x.ini) + '</td><td class="n"><span class="est ' + ESTP[x.e][1] + '">' + ESTP[x.e][0] + '</span>' + (x.fin ? '<span class="note">' + fechaTxt(x.fin) + '</span>' : x.sug > 1 ? '<span class="note">' + x.sug + ' avisos</span>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table></section>';
+  }).join('') + pieRep();
+}
+function excelPrecio() {
+  var P = periodo(), vis = visitasPeriodo(P), fe = function (t) { return t ? new Date(t).toLocaleDateString('es-PE') : ''; };
+  if (!vis || vis.error) { toast('Espera a que cargue el periodo'); return; }
+  if (typeof XLSX === 'undefined') { toast('No se cargó el generador de Excel. Revisa tu conexión y recarga.'); return; }
+  var filas = []; datosPrecio(P, vis).forEach(function (g) { g.l.forEach(function (x) { filas.push({ 'Canal': g.n, 'Tienda': x.p.name, 'Distrito': x.p.distrito || '', 'Marca': x.k, 'Precio sugerido (S/)': x.g, 'Precio en tienda (S/)': x.precio, 'Comparación': precioEs(x.d), 'Visto desde': fe(x.ini), 'Veces que se sugirió el cambio': x.sug, 'Estado': ESTP[x.e][0], 'Corregido el': fe(x.fin), 'Vendedor': x.vend }); }); });
+  var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas.length ? filas : [{ 'Sin datos': '' }]), 'Precios');
+  guardarArchivo(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'rutacheck-precios-' + dkey(P.ini).slice(0, 7) + (P.t ? '-trimestre' : '') + '.xlsx');
+}
 function pieRep() { return '<p class="rep-f">Generado con Rutacheck el ' + new Date().toLocaleDateString('es-PE') + ', ' + hhmm(Date.now()) + '</p>'; }
 /* El reporte por marca es parte de Analítica: quien no la tiene no lo ve */
-function tipoRep() { return ui.rtipo === 'marca' && perm('analitica') ? 'marca' : 'cierre'; }
+function tipoRep() { return ui.rtipo === 'precio' ? 'precio' : ui.rtipo === 'marca' && perm('analitica') ? 'marca' : 'cierre'; }
 
 /* ---------- Visitas: resumen por vendedor, sus tiendas y la ficha al costado ---------- */
 function estVisita(v) {
@@ -864,8 +906,9 @@ function pillsMarca(v, k) {
   var m = v.marcas[k], d = difFuera(medirDe(cliV(v.vend), (pdvById(v.pdv) || {}).cadena), k, m.precio), p = function (t, x) { return '<span class="est ' + t + '">' + x + '</span>'; };
   return [m.quiebre === 'Sí' ? p('ma', 'Quiebre') : '', m.disp === 'Queda poco' ? p('wa', 'Queda poco') : '', d ? p('ma', 'Precio ' + precioEs(d).toLowerCase()) : '', m.expo === 'Sí' ? p('ok', 'Bien exhibida') : m.expo === 'No' ? p('wa', 'Mal exhibida') : ''].filter(Boolean).join(' ');
 }
+var PACV = { 'Sugerido': 'Sugirió el cambio de precio', 'Corregido': 'Corrigió el precio', 'No pude': 'No pudo avisar del precio' };
 function detMarca(m) {
-  var l = [m.ft ? 'Góndola ' + pct(m.f, m.ft) + '%' : '', m.plano ? 'Planograma: ' + m.plano : '', m.promo ? 'Promoción: ' + m.promo : '', m.esp ? 'Espacio: ' + m.esp : '', m.mat ? 'Material: ' + m.mat.toLowerCase() : ''].filter(Boolean);
+  var l = [m.ft ? 'Góndola ' + pct(m.f, m.ft) + '%' : '', m.plano ? 'Planograma: ' + m.plano : '', m.promo ? 'Promoción: ' + m.promo : '', m.esp ? 'Espacio: ' + m.esp : '', m.mat ? 'Material: ' + m.mat.toLowerCase() : '', m.pa ? PACV[m.pa] : ''].filter(Boolean);
   return l.length ? '<span class="note" style="display:block">' + esc(l.join(' · ')) + '</span>' : '';
 }
 function motivoVisita(v) { return !atendida(v) ? v.motivo || '' : v.venta === 'Sí' ? '' : (v.nv || []).concat(v.otro ? [v.otro] : []).join(', '); }
@@ -977,7 +1020,7 @@ function excelCierre() {
 /* El título de la página es el nombre que propone el navegador para el PDF */
 function imprimirReporte() {
   var t = document.title, volver = function () { document.title = t; window.removeEventListener('afterprint', volver); };
-  document.title = tipoRep() === 'marca' ? 'Rutacheck por marca ' + (cliSel() ? cliSel() + ' ' : '') + periodo().txt : 'Rutacheck cierre ' + (cliSel() ? cliSel() + ' ' : '') + diaCierre();
+  document.title = tipoRep() !== 'cierre' ? 'Rutacheck ' + (tipoRep() === 'marca' ? 'por marca ' : 'precios ') + (cliSel() ? cliSel() + ' ' : '') + periodo().txt : 'Rutacheck cierre ' + (cliSel() ? cliSel() + ' ' : '') + diaCierre();
   window.addEventListener('afterprint', volver);
   window.print();
 }
@@ -1044,11 +1087,11 @@ function repCierre(dia) {
     pieRep();
 }
 function panelReportes() {
-  var marca = tipoRep() === 'marca', P = marca ? periodo() : null, vis = marca ? visitasPeriodo(P) : null, dia = diaCierre(), c = cliSel(), l = logoCuenta(c);
-  return '<div class="box noprint"><div class="filters rbarra"><label class="fsel"><span>Reporte</span><select data-rv="rtipo"><option value="cierre">Cierre del día</option>' + (perm('analitica') ? '<option value="marca"' + (marca ? ' selected' : '') + '>Por marca y zona</option>' : '') + ['Semanal por vendedor y marca', 'Fotos de la visita'].map(function (t) { return '<option disabled>' + t + ' (próximamente)</option>'; }).join('') + '</select></label>' + (marca ? '<label class="fsel"><span>Agrupar por</span><select data-rv="por">' + Object.keys(DIMS).map(function (k) { return '<option value="' + k + '"' + (ui.por === k ? ' selected' : '') + '>' + DIMS[k][1] + '</option>'; }).join('') + '</select></label>' : '<label class="fsel"><span>Día</span><input type="date" data-rv="rpd" value="' + esc(dia) + '" max="' + hoy() + '"></label>') +
+  var tr = tipoRep(), marca = tr === 'marca', per = tr !== 'cierre', P = per ? periodo() : null, vis = per ? visitasPeriodo(P) : null, dia = diaCierre(), c = cliSel(), l = logoCuenta(c);
+  return '<div class="box noprint"><div class="filters rbarra"><label class="fsel"><span>Reporte</span><select data-rv="rtipo"><option value="cierre">Cierre del día</option>' + (perm('analitica') ? '<option value="marca"' + (marca ? ' selected' : '') + '>Por marca y zona</option>' : '') + '<option value="precio"' + (tr === 'precio' ? ' selected' : '') + '>Seguimiento de precios</option>' + ['Semanal por vendedor y marca', 'Fotos de la visita'].map(function (t) { return '<option disabled>' + t + ' (próximamente)</option>'; }).join('') + '</select></label>' + (marca ? '<label class="fsel"><span>Agrupar por</span><select data-rv="por">' + Object.keys(DIMS).map(function (k) { return '<option value="' + k + '"' + (ui.por === k ? ' selected' : '') + '>' + DIMS[k][1] + '</option>'; }).join('') + '</select></label>' : per ? '<label class="fsel"><span>Canal</span><select data-rv="rcan"><option value="">Todos</option>' + uniq(TODOS.map(function (p) { return p.cadena; }).filter(Boolean)).sort().map(function (c) { return '<option' + (ui.rcan === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label>' : '<label class="fsel"><span>Día</span><input type="date" data-rv="rpd" value="' + esc(dia) + '" max="' + hoy() + '"></label>') +
     '<div class="rbt">' + (c ? '<label class="out" style="cursor:pointer;display:inline-flex;align-items:center">' + (l ? 'Cambiar logo' : 'Agregar logo') + '<input type="file" accept="image/*" hidden id="logoc"></label>' + (l ? '<button class="out" data-act="logodel">Quitar</button>' : '') : '') +
-    '<button class="btn g" data-act="rxls">Excel</button><button class="btn" data-act="rpdf">PDF</button></div></div>' + (marca ? barraPeriodo(P) : '') + '</div>' +
-    (marca && esperaPeriodo(vis) || '<div class="box rep">' + (marca ? repMarcaZona(P, vis) : repCierre(dia)) + '</div>');
+    '<button class="btn g" data-act="rxls">Excel</button><button class="btn" data-act="rpdf">PDF</button></div></div>' + (per ? barraPeriodo(P) : '') + '</div>' +
+    (per && esperaPeriodo(vis) || '<div class="box rep">' + (tr === 'precio' ? repPrecio(P, vis) : marca ? repMarcaZona(P, vis) : repCierre(dia)) + '</div>');
 }
 /* Logo de la cuenta: se achica y se guarda en PNG para respetar el fondo transparente */
 function subirLogo(file) {
@@ -1679,7 +1722,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'tmas') ui.tmas = (ui.tmas || 8) + 12;
   else if (a === 'metasave') { guardarMetas(b.dataset.c); return; }
   else if (a === 'logodel') { ponerLogo(cliSel(), ''); return; }
-  else if (a === 'rxls') { if (tipoRep() === 'marca') excelMarcaZona(); else excelCierre(); return; }
+  else if (a === 'rxls') { if (tipoRep() === 'precio') excelPrecio(); else if (tipoRep() === 'marca') excelMarcaZona(); else excelCierre(); return; }
   else if (a === 'dcanmas') { ui.dcan = b.dataset.id ? b.dataset.o + '|' + b.dataset.id : ''; render(); if (ui.dcan) document.getElementById('cann').focus(); return; }
   else if (a === 'dhab' || a === 'dperm' || a === 'dadd' || a === 'dcan' || a === 'dcanok') {
     var oo = duenoOrgs()[+b.dataset.o];
@@ -1792,7 +1835,7 @@ document.addEventListener('input', function (e) {
   if (!d || ['pr', 'otro', 'gf', 'gt'].indexOf(t.id) < 0) return;
   var fuera0 = function () { var pp = pdvById(ui.pdv), x = d.marcas[ui.marca]; return !!(ui.marca && x && difFuera(medirPto(pp), ui.marca, x.precio)); };
   var estado = function () { return faltanDe(d).join('|') + '|' + marcaOk(d, ui.marca) + fuera0(); }, antes = estado();
-  if (t.id === 'pr') { d.marcas[ui.marca] = d.marcas[ui.marca] || {}; d.marcas[ui.marca].precio = t.value.replace(',', '.').replace(/[^0-9.]/g, ''); }
+  if (t.id === 'pr') { d.marcas[ui.marca] = d.marcas[ui.marca] || {}; d.marcas[ui.marca].precio = t.value.replace(',', '.').replace(/[^0-9.]/g, ''); if (!fuera0()) delete d.marcas[ui.marca].pa; }
   else if (t.id === 'gf' || t.id === 'gt') { var mg = d.marcas[ui.marca] = d.marcas[ui.marca] || {}, gv = t.value.replace(/[^0-9]/g, ''); mg[t.id === 'gf' ? 'f' : 'ft'] = gv; }
   else d.otro = t.value;
   var mv = d.marcas[ui.marca], av = document.getElementById('pral'), ag = document.getElementById('goal');
@@ -1841,7 +1884,7 @@ function exportar() {
     return { 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Hora': hhmm(v.ts), 'Punto de venta': p.name, 'Dirección': p.addr, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Vendedor': v.vend, 'Estado': ok ? 'Atendida' : 'No visitado', 'Motivo de no visita': ok ? '' : v.motivo, 'Venta': ok ? v.venta : '', 'Monto vendido (S/)': ok && v.monto ? Number(v.monto) : '', 'Unidades vendidas': ok && v.unidades ? Number(v.unidades) : '', 'Motivos de no venta': ok ? v.nv.concat(v.otro ? ['Otro: ' + v.otro] : []).join('; ') : '', 'Minutos en tienda': ok ? v.dur : '', 'Distancia al punto (m)': v.gps ? v.dist : '', 'Check-in': v.gps ? (v.fuera ? 'Fuera de rango' : 'En rango') : (v.simulado ? 'Simulado' : ''), 'Ubicación (lat, lng)': v.gps ? v.gps.lat.toFixed(6) + ', ' + v.gps.lng.toFixed(6) : '', 'Fotos': v.fotos.length, 'Datos adicionales': xsTxt(v).join('; '), 'Comentario': ok ? (v.comentario || '') : '' };
   })]);
   var mr = [];
-  att.forEach(function (v) { var p = pdvById(v.pdv); kk(v).forEach(function (k) { var m = v.marcas[k]; mr.push({ 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Cuenta': cliDe(k), 'Punto de venta': p.name, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Vendedor': v.vend, 'Marca': k, 'Exhibición correcta': m.expo, 'Quiebre de stock': m.quiebre, 'Disponibilidad': dispDe(m), 'Precio (S/)': m.precio ? Number(m.precio) : '', 'Precio sugerido (S/)': sugerido(medirDe(cliV(v.vend), p.cadena), k) || '', 'Precio contra el sugerido': precioEs(difPrecio(medirDe(cliV(v.vend), p.cadena), k, m.precio)), 'Frentes propios': m.ft ? m.f : '', 'Frentes totales': m.ft || '', 'Planograma': m.plano || '', 'Promoción': m.promo || '', 'Espacio acordado': m.esp || '', 'Material': m.mat || '', 'Datos adicionales': Object.keys(m.extra || {}).map(function (n) { return kn(n) + ': ' + (esFoto(m.extra[n]) ? '(foto)' : m.extra[n]); }).join('; ') }); }); });
+  att.forEach(function (v) { var p = pdvById(v.pdv); kk(v).forEach(function (k) { var m = v.marcas[k]; mr.push({ 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Cuenta': cliDe(k), 'Punto de venta': p.name, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Vendedor': v.vend, 'Marca': k, 'Exhibición correcta': m.expo, 'Quiebre de stock': m.quiebre, 'Disponibilidad': dispDe(m), 'Precio (S/)': m.precio ? Number(m.precio) : '', 'Precio sugerido (S/)': sugerido(medirDe(cliV(v.vend), p.cadena), k) || '', 'Precio contra el sugerido': precioEs(difPrecio(medirDe(cliV(v.vend), p.cadena), k, m.precio)), 'Qué se hizo con el precio': m.pa ? PACV[m.pa] : '', 'Frentes propios': m.ft ? m.f : '', 'Frentes totales': m.ft || '', 'Planograma': m.plano || '', 'Promoción': m.promo || '', 'Espacio acordado': m.esp || '', 'Material': m.mat || '', 'Datos adicionales': Object.keys(m.extra || {}).map(function (n) { return kn(n) + ': ' + (esFoto(m.extra[n]) ? '(foto)' : m.extra[n]); }).join('; ') }); }); });
   hojas.push(['Marcas', mr]);
   [false, true].forEach(function (porD) {
     var zs = porD ? uniq(TODOS.map(function (p) { return p.distrito; })).sort() : ZONAS;

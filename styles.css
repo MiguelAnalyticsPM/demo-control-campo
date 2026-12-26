@@ -372,4 +372,6 @@ button.cta:hover{background:#F3F9FB}.cta:focus-visible{outline:2px solid var(--a
   .rtab{font-size:13px}.rtab .rx{display:none}.rtab th{font-size:11.5px;white-space:normal;vertical-align:bottom}.rtab th,.rtab td{padding-left:4px;padding-right:4px}
 }
 @media screen{.rep .rep-f{display:none}}
+.rpre .note{display:block;font-weight:400}.rpre td{vertical-align:top}
+@media (max-width:700px){.rtab.fija.rpre th:first-child{width:33%}.rpre th:nth-child(2){width:18%}.rpre th:nth-child(5){width:27%}.rpre th:nth-child(4),.rpre td:nth-child(4){display:none}}
 @media print{header.h,.gtabs,.noprint,#toast{display:none!important}body{background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.app,.app.wide{max-width:none;box-shadow:none;background:#fff;min-height:0}.pad{padding:0}.rep.box{border:0;padding:0}.rk,.r2,.rtab tr,.rep-f{break-inside:avoid}.rep h3{break-after:avoid}.rep section{margin-top:20px}.rtab td{padding-top:6px;padding-bottom:6px}@page{size:A4;margin:13mm}}
