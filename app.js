@@ -79,7 +79,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b44';
+var VERSION = '26-dic b45';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -774,62 +774,109 @@ function ponerLogo(c, data) {
   var listo = function () { S.cfg.cuentas = S.cfg.cuentas || {}; S.cfg.cuentas[c] = Object.assign({}, S.cfg.cuentas[c], { logo: data }); save(); render(); toast(data ? 'Logo guardado' : 'Logo quitado'); };
   if (CLOUD) Nube.logoSet(c, data).then(listo, function (e) { toast(e.message); }); else listo();
 }
+/* ---------- Ruta: el equipo en el mapa y el recorrido de cada vendedor ---------- */
+var COORD = { 'Los Olivos': [-11.985, -77.071], 'Independencia': [-11.996, -77.051], 'Comas': [-11.946, -77.055], 'Surco': [-12.128, -76.99], 'Villa El Salvador': [-12.213, -76.938], 'San Juan de Lurigancho': [-12.008, -77.004], 'Ate': [-12.026, -76.919], 'La Victoria': [-12.069, -77.018], 'Miraflores': [-12.121, -77.03], 'Callao': [-12.052, -77.118] };
+/* Los datos de ejemplo no tienen GPS: se ubican cerca del centro de su distrito */
+function geoEj(p) {
+  var c = !CLOUD && p && COORD[p.distrito]; if (!c) return null;
+  return { lat: c[0] + ((p.id * 37) % 19 - 9) * 0.0016, lng: c[1] + ((p.id * 45) % 17 - 8) * 0.0019 };
+}
 function ptsRuta(vend, dia) {
   return visitasTodas().filter(function (v) { return v.vend === vend && dkey(v.ts) === dia && atendida(v); }).sort(function (x, y) { return x.ts - y.ts; }).map(function (v) {
-    var g = v.gps || S.geo[v.pdv] || null;
-    return { v: v, p: pdvById(v.pdv) || {}, g: g ? { lat: g.lat, lng: g.lng } : null };
+    var p = pdvById(v.pdv) || {}, g = v.gps || S.geo[v.pdv] || geoEj(p);
+    return { v: v, p: p, g: g ? { lat: g.lat, lng: g.lng } : null };
   });
 }
 function kmEntre(pts) {
-  var km = 0, R = 6371;
-  for (var i = 1; i < pts.length; i++) {
-    var a1 = pts[i - 1].g, b1 = pts[i].g, dLat = (b1.lat - a1.lat) * Math.PI / 180, dLng = (b1.lng - a1.lng) * Math.PI / 180;
-    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a1.lat * Math.PI / 180) * Math.cos(b1.lat * Math.PI / 180) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-    km += 2 * R * Math.asin(Math.sqrt(h));
-  }
-  return km;
+  var m = 0;
+  for (var i = 1; i < pts.length; i++) m += metros(pts[i - 1].g.lat, pts[i - 1].g.lng, pts[i].g.lat, pts[i].g.lng);
+  return m / 1000;
 }
+function iniciales(n) { var w = String(n).trim().split(/\s+/); return (w[0].charAt(0) + (w[1] ? w[1].charAt(0) : '')).toUpperCase(); }
+function diaRuta() { return ui.rd || hoy(); }
+function diaTxt(dia) {
+  if (dia === hoy()) return 'Hoy';
+  var a = dia.split('-'), d = new Date(+a[0], a[1] - 1, +a[2]), ayer = new Date(); ayer.setDate(ayer.getDate() - 1);
+  return dia === dkey(ayer) ? 'Ayer' : ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d.getDay()] + ' ' + pad2(d.getDate()) + '/' + a[1];
+}
+/* Estado del día de un vendedor. Los tonos: cu en ruta, ok ruta completa, wa sin registrar hace rato, pa ausente o sin visitas */
+function diaVend(n) {
+  var dia = diaRuta(), esHoy = dia === hoy(), PA = /^Ausencia del vendedor(: )?/;
+  var vs = visitasTodas().filter(function (v) { return v.vend === n && dkey(v.ts) === dia; }), pts = ptsRuta(n, dia);
+  var no = vs.filter(function (v) { return !atendida(v); }), au = no.filter(function (v) { return PA.test(v.motivo); })[0];
+  var hechos = {}; vs.forEach(function (v) { hechos[v.pdv] = 1; });
+  var pend = TODOS.filter(function (p) { return p.v === n && !hechos[p.id]; });
+  var r = { n: n, pts: pts, no: no, pend: pend, plan: vs.length + pend.length, tono: 'cu', nota: '' };
+  var ult = pts[pts.length - 1], horas = ult ? Math.floor((Date.now() - ult.v.ts) / 3600000) : 0, h = new Date().getHours();
+  r.aus = au ? au.motivo.replace(PA, '') || 'sin motivo' : (esHoy && ausentes()[n]) || '';
+  if (r.aus) { r.tono = 'pa'; r.nota = 'Ausente: ' + r.aus; }
+  else if (!ult) { r.tono = 'pa'; r.nota = no.length ? plural(no.length, 'tienda no visitada', 'tiendas no visitadas') : 'Sin visitas'; }
+  else if (pts.length >= r.plan) { r.tono = 'ok'; r.nota = 'Ruta completa'; }
+  /* Solo en horario de trabajo y si todavía le quedan tiendas */
+  else if (esHoy && pend.length && horas >= 2 && h >= 8 && h < 18) { r.tono = 'wa'; r.nota = 'Sin registro hace ' + horas + ' h'; }
+  else r.nota = (ult.p.name || '') + ', ' + hhmm(ult.v.ts);
+  return r;
+}
+function tonoPt(v) { return v.fuera ? 'ma' : v.venta === 'Sí' ? 'ok' : 'wa'; }
 function panelRuta() {
-  var vl = VENDS.filter(function (v) { return !ui.cliente || ui.cliente === '*' || v.cli === ui.cliente; }).map(function (v) { return v.n; });
-  if (!ui.rv || vl.indexOf(ui.rv) < 0) ui.rv = vl[0] || '';
-  if (!ui.rd) ui.rd = hoy();
-  var pts = ui.rv ? ptsRuta(ui.rv, ui.rd) : [], con = pts.filter(function (x) { return x.g; });
-  var lista = pts.map(function (x, i) {
-    var res = x.v.venta === 'Sí' ? '<span class="st ok">Con venta</span>' : '<span class="st w">Sin venta</span>';
-    return '<tr class="clic" data-act="sel" data-id="' + x.v.id + '"><td class="num">' + (i + 1) + '</td><td>' + hhmm(x.v.ts) + '</td><td><b>' + esc(x.p.name || '') + '</b></td><td>' + res + (x.v.fuera ? ' <span class="st w">Fuera de rango</span>' : '') + '</td></tr>';
+  var vl = vendsF().map(function (v) { return v.n; }), dia = diaRuta();
+  if (vl.indexOf(ui.rv) < 0) ui.rv = '';
+  var cab = '<div class="ruta-d"><button data-act="rdia" data-v="-1" aria-label="Día anterior">‹</button><label><b>' + diaTxt(dia) + '</b><input type="date" data-rv="rd" aria-label="Elegir día" value="' + dia + '" max="' + hoy() + '"></label><button data-act="rdia" data-v="1" aria-label="Día siguiente"' + (dia >= hoy() ? ' disabled' : '') + '>›</button></div>';
+  var armar = function (tit, lista) { return '<div class="ruta' + (ui.rv ? ' uno' : '') + '"><div class="ruta-h">' + tit + cab + '</div><div class="ruta-m" id="mapa"></div><div class="ruta-l">' + lista + '</div></div>'; };
+  if (!ui.rv) return armar('<h2>Equipo</h2>', vl.map(function (n) {
+    var r = diaVend(n);
+    return '<button class="ve" data-act="rvend" data-n="' + esc(n) + '"><i class="pin ' + r.tono + '">' + esc(iniciales(n)) + '</i><span class="ve-t"><span class="ve-n"><b>' + esc(n) + '</b><span>' + r.pts.length + ' de ' + r.plan + '</span></span><span class="ve-b"><u class="' + r.tono + '" style="width:' + (r.plan ? Math.round(r.pts.length * 100 / r.plan) : 0) + '%"></u></span><span class="note ' + r.tono + '">' + esc(r.nota) + '</span></span></button>';
+  }).join('') || '<p class="note">Esta cuenta no tiene vendedores.</p>');
+  var r = diaVend(ui.rv), con = r.pts.filter(function (x) { return x.g; }), monto = r.pts.reduce(function (s, x) { return s + (x.v.venta === 'Sí' ? Number(x.v.monto) || 0 : 0); }, 0);
+  var fila = function (id, i, tono, nom, sub, der) { return '<button class="ps" ' + id + '><i class="pin ' + tono + '">' + i + '</i><span class="ps-t"><b>' + esc(nom) + '</b><span class="note">' + sub + '</span></span>' + der + '</button>'; };
+  var hechas = r.pts.map(function (x, i) {
+    var v = x.v, si = v.venta === 'Sí';
+    return fila('data-act="rpt" data-id="' + esc(String(v.id)) + '"', i + 1, tonoPt(v), x.p.name || '', hhmm(v.ts) + (v.fuera ? ' · <em>Fuera de rango</em>' : '') + (x.g ? '' : ' · Sin ubicación'), '<span class="ps-v' + (si ? '' : ' no') + '">' + (si ? (Number(v.monto) ? soles(v.monto) : 'Con venta') : 'Sin venta') + '</span>');
   }).join('');
-  return '<div class="box"><div class="filters"><label class="fsel"><span>Vendedor</span><select data-rv="rv">' + vl.map(function (n) { return '<option' + (n === ui.rv ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
-    '<label class="fsel"><span>Día</span><input type="date" data-rv="rd" value="' + esc(ui.rd) + '" max="' + hoy() + '"></label></div>' +
-    '<div class="note" style="margin-top:8px">' + pts.length + ' tienda(s) visitada(s)' + (con.length > 1 ? ' · recorrido aprox. <b>' + kmEntre(con).toFixed(1) + ' km</b> en línea recta' : '') + (pts.length && con.length < pts.length ? ' · ' + (pts.length - con.length) + ' sin ubicación' : '') + '</div></div>' +
-    '<div class="box"><div id="mapa" style="height:340px;border-radius:8px;background:#e2e8f0"></div>' + (con.length ? '' : '<span class="note" style="display:block;margin-top:8px">No hay ubicaciones para este vendedor y día.</span>') + '</div>' +
-    (pts.length ? '<div class="box"><span class="lbl">Orden de visitas</span><div class="scroll"><table class="vtab"><thead><tr><th>#</th><th>Hora</th><th>Tienda</th><th>Resultado</th></tr></thead><tbody>' + lista + '</tbody></table></div></div>' : '');
+  var falta = (r.aus ? '' : r.no.map(function (v) { return [(pdvById(v.pdv) || {}).name || '', v.motivo || 'No visitado']; }).concat(r.pend.map(function (p) { return [p.name, dia === hoy() ? 'Pendiente' : 'Sin registro']; })).map(function (x) {
+    return '<div class="ps"><i class="pin pa">–</i><span class="ps-t"><b>' + esc(x[0]) + '</b><span class="note">' + esc(x[1]) + '</span></span></div>';
+  }).join(''));
+  return armar('<button class="back" data-act="rvend" data-n="">‹ Equipo</button><label class="ruta-v"><select data-rv="rv" aria-label="Vendedor">' + vl.map(function (n) { return '<option' + (n === ui.rv ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>',
+    '<div class="ruta-t"><div><b>' + r.pts.length + ' de ' + r.plan + '</b><span>tiendas</span></div><div><b>' + soles(monto) + '</b><span>vendido</span></div><div><b>' + kmEntre(con).toFixed(1) + ' km</b><span title="Suma en línea recta entre tiendas">recorrido aprox.</span></div></div>' +
+    (r.aus ? '<p class="ruta-a">' + esc(r.nota) + '</p>' : '') + (hechas ? '<div class="ruta-s">' + hechas + '</div>' : '') + (falta ? '<span class="lbl">Sin visitar</span>' + falta : ''));
 }
-function popRuta(x, i) {
-  var v = x.v, p = x.p, qs = kk(v).filter(function (k) { return v.marcas[k].quiebre === 'Sí'; });
-  var venta = v.venta === 'Sí' ? '<b style="color:#166534">Con venta</b>' + (v.monto ? ' · S/ ' + Number(v.monto).toFixed(2) : '') + (v.unidades ? ' · ' + esc(String(v.unidades)) + ' unid.' : '') : '<b style="color:#92400E">Sin venta</b>' + (v.nv && v.nv.length ? ' (' + esc(v.nv.concat(v.otro ? [v.otro] : []).join(', ')) + ')' : '');
-  return '<div style="font-size:13px;line-height:1.5"><b>' + (i + 1) + '. ' + esc(p.name || '') + '</b><br>' + esc(p.addr || '') + '<br>' + esc(p.distrito || '') + ' · ' + esc(zonaTxt(p.zona)) + ' · ' + esc(p.cadena || '') + '<hr style="margin:6px 0;border:0;border-top:1px solid #e2e8f0">' +
-    'Entrada ' + hhmm(v.ts - (v.dur || 0) * 60000) + ' · salida ' + hhmm(v.ts) + ' (' + (v.dur || 0) + ' min)<br>' + venta + '<br>' +
-    'Marcas relevadas: ' + kk(v).length + (qs.length ? ' · <b style="color:#B91C1C">quiebre: ' + esc(qs.join(', ')) + '</b>' : '') + '<br>' +
-    'Fotos: ' + (v.fotos ? v.fotos.length : 0) + '<br>' + (v.gps ? (v.fuera ? '<b style="color:#B91C1C">Check-in fuera de rango</b> (a ' + v.dist + ' m)' : 'Check-in en rango (a ' + v.dist + ' m)') : 'Sin check-in GPS') +
-    (v.comentario ? '<br><i>' + esc(v.comentario) + '</i>' : '') + '</div>';
+function popRuta(x) {
+  var v = x.v, qs = conQuiebre(v);
+  return '<div class="pop"><b>' + esc(x.p.name || '') + '</b><span class="note">' + hhmm(v.ts) + ' · ' + (v.dur || 0) + ' min en tienda</span><div class="dt">' +
+    (v.fuera ? '<div><span>Check-in a ' + esc(String(v.dist)) + ' m</span><span class="est ma">Fuera de rango</span></div>' : '') +
+    qs.map(function (k) { return '<div><span>' + esc(k) + '</span><span class="est ma">Quiebre</span></div>'; }).join('') +
+    '<div><span>Venta</span><b>' + (v.venta === 'Sí' ? (Number(v.monto) ? soles(v.monto) : 'Con venta') : 'Sin venta') + '</b></div></div><button class="back" data-act="vervisita" data-id="' + esc(String(v.id)) + '">Ver visita</button></div>';
 }
-var MAPA = null;
+/* El mapa se crea una vez y se vuelve a colocar en cada render: así no pierde el zoom al actualizarse solo */
+var MAPA = null, MAPEL = null, MCAPA = null, MVISTA = '', MDATOS = '', MPINES = {};
 function dibujarMapa() {
-  var el0 = document.getElementById('mapa'); if (!el0) { MAPA = null; return; }
-  if (MAPA) { try { MAPA.remove(); } catch (x) {} MAPA = null; }
-  if (!window.L) { el0.innerHTML = '<div class="note" style="padding:16px">No se pudo cargar el mapa (se necesita internet).</div>'; return; }
-  var con = ptsRuta(ui.rv, ui.rd).filter(function (x) { return x.g; });
-  MAPA = L.map(el0, { zoomControl: true, scrollWheelZoom: false }).setView(con.length ? [con[0].g.lat, con[0].g.lng] : [-12.05, -77.04], 13);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; Colaboradores de OpenStreetMap' }).addTo(MAPA);
-  if (!con.length) return;
-  var ll = con.map(function (x) { return [x.g.lat, x.g.lng]; });
-  L.polyline(ll, { color: '#0E7490', weight: 3, opacity: .8 }).addTo(MAPA);
-  con.forEach(function (x, i) {
-    var col = x.v.fuera ? '#B91C1C' : (x.v.venta === 'Sí' ? '#166534' : '#92400E');
-    L.marker(ll[i], { icon: L.divIcon({ className: '', html: '<div style="background:' + col + ';color:#fff;width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font:600 13px sans-serif">' + (i + 1) + '</div>', iconSize: [26, 26], iconAnchor: [13, 13] }) })
-      .addTo(MAPA).bindPopup(popRuta(x, i), { maxWidth: 260 });
+  var caja = document.getElementById('mapa'); if (!caja) return;
+  if (!window.L) { caja.innerHTML = '<p class="note">No se pudo cargar el mapa. Revisa tu conexión.</p>'; return; }
+  if (!MAPA) {
+    MAPEL = document.createElement('div'); MAPEL.className = 'mapel'; caja.appendChild(MAPEL);
+    MAPA = L.map(MAPEL, { scrollWheelZoom: false, zoomControl: false }).setView([-12.05, -77.04], 11);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; Colaboradores de OpenStreetMap' }).addTo(MAPA);
+    L.control.zoom({ position: 'bottomleft' }).addTo(MAPA);
+    MCAPA = L.layerGroup().addTo(MAPA);
+  } else { caja.appendChild(MAPEL); MAPA.invalidateSize(); }
+  var pin = function (g, txt, tono, cls) { var t = cls === 'eq' ? 38 : cls === 'mini' ? 12 : 30; return L.marker([g.lat, g.lng], { riseOnHover: true, keyboard: cls !== 'mini', interactive: cls !== 'mini', zIndexOffset: cls === 'mini' ? -1000 : 0, icon: L.divIcon({ className: '', html: '<i class="pin ' + tono + ' ' + cls + '">' + esc(String(txt)) + '</i>', iconSize: [t, t] }) }); };
+  var grupos = (ui.rv ? [ui.rv] : vendsF().map(function (v) { return v.n; })).map(function (n) { var r = diaVend(n); return { n: n, tono: r.tono, con: r.pts.filter(function (x) { return x.g; }), pts: r.pts }; });
+  var vista = [ui.cliente, diaRuta(), ui.rv].join('|'), datos = vista + JSON.stringify(grupos.map(function (g) { return [g.tono, g.con.map(function (x) { return [x.v.id, x.g, x.v.fuera, x.v.venta]; })]; }));
+  if (datos === MDATOS) return;
+  MCAPA.clearLayers(); MPINES = {}; var todos = [];
+  grupos.forEach(function (g) {
+    var ll = g.con.map(function (x) { return [x.g.lat, x.g.lng]; }); todos = todos.concat(ll);
+    if (!ll.length) return;
+    if (!ui.rv) {
+      g.con.slice(0, -1).forEach(function (x) { pin(x.g, '', g.tono, 'mini').addTo(MCAPA); });
+      pin(g.con[ll.length - 1].g, iniciales(g.n), g.tono, 'eq').addTo(MCAPA).bindTooltip(esc(g.n)).on('click', function () { ui.rv = g.n; render(); });
+      return;
+    }
+    L.polyline(ll, { color: '#fff', weight: 8, interactive: false }).addTo(MCAPA); L.polyline(ll, { color: '#0E7490', weight: 4, interactive: false }).addTo(MCAPA);
+    g.con.forEach(function (x) { MPINES[x.v.id] = pin(x.g, g.pts.indexOf(x) + 1, tonoPt(x.v), 'num').addTo(MCAPA).bindPopup(popRuta(x), { minWidth: 220, maxWidth: 260 }); });
   });
-  if (ll.length > 1) MAPA.fitBounds(L.latLngBounds(ll), { padding: [30, 30], maxZoom: 16 }); else MAPA.setView(ll[0], 16);
+  if (vista !== MVISTA && todos.length) MAPA.fitBounds(L.latLngBounds(todos), { padding: [36, 36], maxZoom: 15, animate: false });
+  MVISTA = vista; MDATOS = datos;
 }
 
 /* Todas las fotos de una visita: las de la visita y las que pidió el gerente */
@@ -1034,12 +1081,14 @@ function selCuenta() {
 }
 function gerenteView(u) {
   if (!ui.cliente) return clienteView(u);
+  var rl = document.querySelector('.ruta-l'), rlv = rl && ui.rv === ui.rvAnt ? rl.scrollTop : 0;
   var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas'], ['ruta', 'Ruta'], ['reportes', 'Reportes']].concat(perm('fotos') ? [['fotos', 'Fotos']] : [], [['form', 'Formularios']]);
   if (ui.gtab === 'fotos' && !perm('fotos')) ui.gtab = 'resumen';
   var body = ui.gtab === 'reportes' ? panelReportes() : ui.gtab === 'ruta' ? panelRuta() : ui.gtab === 'visitas' ? panelVisitas() : (ui.gtab === 'fotos' ? panelFotos() : (ui.gtab === 'form' ? panelForm() : panelResumen()));
   el(cabeceraPanel(selCuenta(), (CLOUD ? accion('refrescar', 'Actualizar', 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5') : '') + (DL.mode && perm('excel') && ['resumen', 'visitas'].indexOf(ui.gtab) >= 0 ? accion('exportar', 'Excel', 'M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14') : '')) +
     '<nav class="gtabs" aria-label="Secciones del panel">' + tabs.map(function (t) { return '<button data-gtab="' + t[0] + '"' + (ui.gtab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav>' +
     '<main class="m"><div class="pad">' + body + '</div></main>', true);
+  ui.rvAnt = ui.rv; if (rlv && (rl = document.querySelector('.ruta-l'))) rl.scrollTop = rlv;
   /* En pantallas chicas la pestaña activa puede quedar fuera de la vista */
   var nv = document.querySelector('.gtabs'), ac = nv && nv.querySelector('[aria-current]'); if (ac) nv.scrollLeft = ac.offsetLeft - (nv.clientWidth - ac.offsetWidth) / 2;
 }
@@ -1065,7 +1114,7 @@ function render() {
   var u = USERS.filter(function (x) { return x.email === S.user; })[0];
   if (!u) return loginView();
   if (u.role === 'dueno') return duenoView(u);
-  if (u.role === 'gerente') { gerenteView(u); if (ui.cliente && ui.gtab === 'ruta') setTimeout(dibujarMapa, 0); return; }
+  if (u.role === 'gerente') { gerenteView(u); if (ui.cliente && ui.gtab === 'ruta') dibujarMapa(); return; }
   if (cuentaOff(miCli())) return el('<header class="h"><div class="row"><b>Cuenta no habilitada</b><button class="out" data-act="salir">Cerrar sesión</button></div></header><main class="m"><div class="pad"><div class="box"><p>Tu cuenta (' + esc(miCli()) + ') está pausada. Contacta a tu gerente o asesor.</p></div></div></main>');
   vendedorView(u);
 }
@@ -1089,7 +1138,7 @@ document.addEventListener('click', function (e) {
   var fs = e.target.closest('[data-fsec]');
   if ((gt || fs) && !salirSeccion()) return;
   if (fs) { ui.fsec = fs.dataset.fsec; ui.ed = null; ui.exp = null; ui.nxOpen = false; render(); window.scrollTo(0, 0); return; }
-  if (gt) { ui.fsec = ''; ui.ffsel = ''; ui.fmas = 0; ui.gtab = gt.dataset.gtab; ui.sel = null; render(); return; }
+  if (gt) { ui.fsec = ''; ui.ffsel = ''; ui.fmas = 0; if (ui.gtab === 'ruta' && gt.dataset.gtab === 'ruta') ui.rv = ''; ui.gtab = gt.dataset.gtab; ui.sel = null; render(); return; }
   var b = e.target.closest('[data-act]'); if (!b) return;
   ui.avisado = false;
   var a = b.dataset.act, d = ui.draft;
@@ -1258,6 +1307,9 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'reintentar') { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('sb-') === 0) localStorage.removeItem(k); }); } catch (x) {} location.reload(); return; }
   else if (a === 'nxabrir') ui.nxOpen = true;
+  else if (a === 'rvend') { ui.rv = b.dataset.n; render(); window.scrollTo(0, 0); return; }
+  else if (a === 'rdia') { var dr = diaRuta().split('-'), nd = dkey(new Date(+dr[0], dr[1] - 1, +dr[2] + Number(b.dataset.v))); if (nd <= hoy()) ui.rd = nd === hoy() ? '' : nd; }
+  else if (a === 'rpt') { var pn = MPINES[b.dataset.id]; if (pn) { if (window.innerWidth <= 700) window.scrollTo(0, 0); pn.openPopup(); } else toast('Esta visita no tiene ubicación'); return; }
   else if (a === 'fmas') ui.fmas = (ui.fmas || 60) + 60;
   else if (a === 'vervisita') { ui.gtab = 'visitas'; ui.sel = b.dataset.id; }
   else if (a === 'zipfotos') { descargarFotos(); }
