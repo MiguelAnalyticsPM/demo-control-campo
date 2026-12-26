@@ -133,7 +133,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b53';
+var VERSION = '26-dic b54';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -709,9 +709,9 @@ function ordenar(t, filas, cols) {
     return (typeof x === 'string' ? x.localeCompare(y, 'es', { numeric: true }) : x - y) * o.d;
   });
 }
-function cabOrden(t, cols, c, num) {
+function cabOrden(t, cols, c, num, meta) {
   var o = ordenDe(t, cols), on = o && o.k === c[0];
-  return '<span' + (num ? ' class="n"' : '') + '><button class="ob' + (on ? ' on' : '') + '" data-act="ord" data-t="' + t + '" data-v="' + c[0] + ':' + (on ? -o.d : num || c[0] !== 'n' ? -1 : 1) + '" aria-label="Ordenar por ' + esc(c[1]) + '">' + esc(c[1]) + (on ? (o.d > 0 ? ' ↑' : ' ↓') : '') + '</button></span>';
+  return '<span' + (num ? ' class="n"' : '') + '><button class="ob' + (on ? ' on' : '') + '" data-act="ord" data-t="' + t + '" data-v="' + c[0] + ':' + (on ? -o.d : num || c[0] !== 'n' ? -1 : 1) + '" aria-label="Ordenar por ' + esc(c[1]) + '">' + esc(c[1]) + (on ? (o.d > 0 ? ' ↑' : ' ↓') : '') + '</button>' + (meta ? '<em>meta ' + meta + '</em>' : '') + '</span>';
 }
 function selOrden(t, cols, def, siempre) {
   var o = ordenDe(t, cols), v = o ? o.k + ':' + o.d : '', op = [['', def]];
@@ -719,11 +719,13 @@ function selOrden(t, cols, def, siempre) {
   if (v && !op.some(function (x) { return x[0] === v; })) op.push([v, o.k === 'n' ? cols[0][1] + ' (Z a A)' : def]);
   return '<select class="os' + (siempre ? '' : ' om') + '" data-ord="' + t + '" aria-label="Ordenar por">' + op.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === v ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>';
 }
+/* En celular no hay títulos de columna: las metas van en una línea */
+function lineaMetas(l) { l = l.filter(function (x) { return x[1]; }); return l.length ? '<p class="note lmet">Meta: ' + l.map(function (x) { return esc(x[0]) + '\u00a0' + x[1]; }).join(' · ') + '</p>' : ''; }
 function titOrden(tit, sel) { return '<div class="row"><h3>' + tit + '</h3>' + sel + '</div>'; }
 function tablaPeriodo(tit, t, filas, cif, avatar, cab) {
   var cols = [['n', cab, function (r) { return r.n; }]].concat(cif), def = cif[0] && cif[0][0] === 'mes' ? 'Más vendido primero' : 'Orden inicial', varias = filas.length > 1; filas = ordenar(t, filas, cols);
   var mx = filas.reduce(function (s, r) { return Math.max(s, r.monto); }, 0), G = metasDe(cuentaRep()), vis = cif.filter(function (c) { return c[0] !== 'mes'; }), hay = cif.length > vis.length;
-  return titOrden(tit, varias ? selOrden(t, cols, def) : '') + '<div class="tp' + (hay ? '' : ' sinm') + '" style="--n:' + vis.length + '"><div class="tpr tph">' + cabOrden(t, cols, cols[0]) + (hay ? cabOrden(t, cols, cif[0]) : '') + vis.map(function (c) { return cabOrden(t, cols, c, true); }).join('') + '</div>' + filas.map(function (r) {
+  return titOrden(tit, varias ? selOrden(t, cols, def) : '') + lineaMetas(vis.map(function (c) { return [c[1], G[c[0]] ? G[c[0]] + '%' : '']; })) + '<div class="tp' + (hay ? '' : ' sinm') + '" style="--n:' + vis.length + '"><div class="tpr tph">' + cabOrden(t, cols, cols[0]) + (hay ? cabOrden(t, cols, cif[0]) : '') + vis.map(function (c) { return cabOrden(t, cols, c, true, G[c[0]] ? G[c[0]] + '%' : ''); }).join('') + '</div>' + filas.map(function (r) {
     return '<div class="tpr"><span class="tp-n">' + (avatar ? '<i class="pin" style="background:' + colorV(r.n) + '">' + esc(iniciales(r.n)) + '</i>' : '') + '<b>' + esc(r.n) + '</b></span>' + (hay ? '<span class="tp-m"><b>' + soles(r.monto) + '</b><span class="ve-b"><u style="width:' + (mx ? r.monto * 100 / mx : 0) + '%"></u></span></span>' : '') +
       vis.map(function (c) { var v = c[2](r); return '<span class="n tx ' + estMeta(v, (avatar ? metasDe(cliV(r.n)) : G)[c[0]]) + '"><small>' + c[1] + '</small>' + cifTxt(c[0], v) + '</span>'; }).join('') + '</div>';
   }).join('') + '</div>';
@@ -747,7 +749,7 @@ function graficoPeriodo(P, D, c, meta) {
   if (meta) { ms.unshift('0,' + Y(vals[0].m)); ms.push('100,' + Y(vals[vals.length - 1].m)); }
   return '<div class="gl-g" role="img" aria-label="' + esc(c[1] + ': ' + vals.filter(function (x) { return x.v !== null; }).map(function (x) { return x.n + ' ' + cifTxt(c[0], x.v); }).join(', ')) + '"><div class="gl-p"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + (meta ? '<polyline class="gl-m" points="' + ms.join(' ') + '"/>' : '') + seg + '</svg>' + vals.map(function (x, i) {
     return x.v === null ? '' : '<i class="' + (x.cur ? 'cur' : '') + '" style="left:' + X(i) + '%;top:' + Y(x.v) + '%"></i><b' + (valle(i) ? ' class="ab"' : '') + ' style="left:' + X(i) + '%;top:' + Y(x.v) + '%">' + num(x.v) + '</b>';
-  }).join('') + '</div><div class="gl-x">' + vals.map(function (x) { return '<span title="' + esc(x.n + ': ' + cifTxt(c[0], x.v) + (x.m ? ' · meta ' + cifTxt(c[0], Math.round(x.m)) : '')) + '">' + esc(x.n) + '</span>'; }).join('') + '</div></div>';
+  }).join('') + '</div><div class="gl-x">' + vals.map(function (x) { return '<span title="' + esc(x.n + ': ' + cifTxt(c[0], x.v) + (x.m ? ' · meta ' + cifTxt(c[0], Math.round(x.m)) : '')) + '"><span>' + esc(x.n) + '</span>' + (x.m && c[0] === 'mes' ? '<em><i>meta</i> ' + num(Math.round(x.m)) + '</em>' : '') + '</span>'; }).join('') + '</div></div>';
 }
 /* Meta de venta de todas las cuentas: solo si cada una tiene la suya */
 function metaTotal() { var l = habilitadas().map(function (c) { return metasDe(c).mes || 0; }); return l.indexOf(0) < 0 ? l.reduce(function (a, b) { return a + b; }, 0) : 0; }
@@ -763,7 +765,7 @@ function panelResumen() {
     var v = c[2](D.T), m = metaDe(c[0]), va = c[0] === 'mes' ? m * P.avance : m, tope = c[0] === 'mes' ? m : 100, e = una ? estMeta(v, va) : '';
     return '<div><div class="rk-l"><span>' + c[1] + '</span>' + pastilla(e) + '</div><b>' + cifTxt(c[0], v) + '</b>' + (tope ? '<div class="kb"><u class="' + e + '" style="width:' + Math.min(100, (v || 0) * 100 / tope) + '%"></u>' + (m ? '<s style="left:' + Math.min(100, va * 100 / tope) + '%"></s>' : '') + '</div>' : '') + '<span class="note">' + (m ? 'Meta ' + cifTxt(c[0], m) : 'Sin meta') + '</span></div>';
   }).join('');
-  return bar + (cif.length ? '<div class="kg">' + cards + '</div><div class="rg"><div class="box"><div class="row"><h3>' + (P.t ? 'Por mes' : 'Por semana') + '</h3>' + (metaDe(act[0]) ? '<span class="note gl"><s></s>Meta</span>' : '') + '</div><div class="chs">' + cif.map(function (c) { return '<button data-act="rcif" data-v="' + c[0] + '"' + (c === act ? ' class="on" aria-pressed="true"' : '') + '>' + c[1] + '</button>'; }).join('') + '</div>' + graficoPeriodo(P, D, act, metaDe(act[0])) + '</div>' +
+  return bar + (cif.length ? '<div class="kg">' + cards + '</div><div class="rg"><div class="box"><div class="row"><h3>' + (P.t ? 'Por mes' : 'Por semana') + '</h3>' + (metaDe(act[0]) ? '<span class="note gl"><s></s>' + (act[0] === 'mes' ? 'Meta ' + (P.t ? 'del trimestre ' : 'del mes ') : 'Meta ') + cifTxt(act[0], metaDe(act[0])) + '</span>' : '') + '</div><div class="chs">' + cif.map(function (c) { return '<button data-act="rcif" data-v="' + c[0] + '"' + (c === act ? ' class="on" aria-pressed="true"' : '') + '>' + c[1] + '</button>'; }).join('') + '</div>' + graficoPeriodo(P, D, act, metaDe(act[0])) + '</div>' +
     '<div class="box">' + tablaPeriodo('Vendedores', 'vend', D.vend, cif, true, 'Vendedor') + '</div><div class="box">' + tablaPeriodo('Canales', 'canal', D.canal, cif, false, 'Canal') + '</div>' : '<div class="rg">') +
     '<div class="box"><h3>Quiebres por marca</h3>' + (D.marcas.length ? D.marcas.map(function (m) { var q = pct(m.q, m.c); return '<div class="qm" title="' + esc(m.q + ' de ' + m.c + ' revisiones') + '"><b>' + esc(m.n) + '</b><span class="ve-b"><u style="width:' + q + '%"></u></span><b>' + q + '%</b></div>'; }).join('') : '<p class="note">No se revisaron marcas.</p>') + '</div></div>';
 }
@@ -795,7 +797,8 @@ function resumenCanal(P, vis, canal) {
   var col = on.filter(function (k) { return k !== 'cob'; }).slice(0, 5), pr = col.filter(function (k) { return !acum(k); }), n = function (o, k) { var v = val(k, o); return v === null ? 101 : v; };
   var l = Object.keys(tds).map(function (i) { return tds[i]; }).sort(function (a, b) { var s = function (o) { return pr.reduce(function (t, k) { return t + Math.min(1, n(o, k) / (G[k] || 100)); }, 0); }; return s(a) - s(b) || b.monto - a.monto; }), mx = ui.tmas || 8;
   var cols = [['n', 'Tienda', function (o) { return o.n; }]].concat(col.map(function (k) { return [k, inf(k)[4], function (o) { return val(k, o); }]; })); l = ordenar('tienda', l, cols);
-  var tabla = titOrden('Tiendas', l.length > 1 ? selOrden('tienda', cols, 'Por mejorar primero') : '') + '<div class="tp sinm tcn" style="--n:' + col.length + '"><div class="tpr tph">' + cabOrden('tienda', cols, cols[0]) + cols.slice(1).map(function (c) { return cabOrden('tienda', cols, c, true); }).join('') + '</div>' + l.slice(0, mx).map(function (o) {
+  var mt = function (k) { return G[k] && !acum(k) ? G[k] + '%' : ''; };
+  var tabla = titOrden('Tiendas', l.length > 1 ? selOrden('tienda', cols, 'Por mejorar primero') : '') + lineaMetas(col.map(function (k) { return [inf(k)[4], mt(k)]; })) + '<div class="tp sinm tcn" style="--n:' + col.length + '"><div class="tpr tph">' + cabOrden('tienda', cols, cols[0]) + cols.slice(1).map(function (c) { return cabOrden('tienda', cols, c, true, mt(c[0])); }).join('') + '</div>' + l.slice(0, mx).map(function (o) {
     return '<div class="tpr"><span class="tp-n"><b>' + esc(o.n) + '</b></span>' + col.map(function (k) { var v = val(k, o); return '<span class="n tx ' + (acum(k) ? '' : estMeta(v, G[k])) + '"><small>' + inf(k)[4] + '</small>' + txt(k, v) + '</span>'; }).join('') + '</div>';
   }).join('') + '</div>' + (l.length > mx ? '<button class="out" data-act="tmas">Ver más (' + (l.length - mx) + ')</button>' : '');
   var us = Object.keys(ult).map(function (i) { return ult[i]; }), CL = [['t', 'Tienda', function (u) { return u.t; }], ['k', 'Marca', function (u) { return u.k; }]], caja = function (id, def, tit, a, f, vacio, sub) { a = ordenar(id, a, CL); return '<div class="box">' + titOrden(tit, a.length > 1 ? selOrden(id, CL, def, true) : '') + (sub ? '<p class="pcu">' + sub + '</p>' : '') + (a.length ? '<div class="arp">' + a.slice(0, 8).map(f).join('') + '</div>' + (a.length > 8 ? '<p class="note">Y ' + (a.length - 8) + ' más.</p>' : '') : '<p class="note">' + vacio + '</p>') + '</div>'; };
@@ -822,7 +825,7 @@ function repMarcaZona(P, vis) {
   var R = datosMarcaZona(P, vis), cab = cabeceraRep('Por marca y ' + R.dim[1].toLowerCase(), P.txt + (/\d/.test(P.txt) ? '' : ' ' + P.ini.getFullYear()));
   if (!R.marcas.length) return cab + '<div class="empty"><b>No hay marcas revisadas en este periodo.</b></div>';
   return cab + R.marcas.map(function (m) {
-    return '<section><h3>' + esc(m.n) + '</h3><table class="rtab fija"><thead><tr><th>' + R.dim[1] + '</th><th class="n">Revisiones</th>' + (seVe('expo') ? '<th class="n">Exhibición</th>' : '') + '<th class="n">Quiebres</th><th class="n">Precio<span class="rx"> prom.</span></th></tr></thead><tbody>' + m.filas.map(function (r) {
+    return '<section><h3>' + esc(m.n) + '</h3><table class="rtab fija"><thead><tr><th>' + R.dim[1] + '</th><th class="n">Revisiones</th>' + (seVe('expo') ? '<th class="n">Exhibición' + (metasDe(cliDe(m.n)).expo ? '<span class="rx"> (meta ' + metasDe(cliDe(m.n)).expo + '%)</span>' : '') + '</th>' : '') + '<th class="n">Quiebres</th><th class="n">Precio<span class="rx"> prom.</span></th></tr></thead><tbody>' + m.filas.map(function (r) {
       var e = pct(r.e, r.c), pp = precioProm(r.pr);
       return '<tr><td><b>' + esc(r.z) + '</b></td><td class="n">' + r.c + '</td>' + (seVe('expo') ? '<td class="n"><i class="pt ' + estMeta(e, metasDe(cliDe(m.n)).expo) + '"></i>' + pctTxt(r.e, r.ce) + '</td>' : '') + '<td class="n">' + pctTxt(r.q, r.cq) + '</td><td class="n">' + (pp === null ? '—' : 'S/ ' + pp.toFixed(2)) + '</td></tr>';
     }).join('') + '</tbody></table></section>';
