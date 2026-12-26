@@ -79,7 +79,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b46';
+var VERSION = '26-dic b47';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -552,66 +552,48 @@ function panelResumen() {
     (!perm('analitica') ? '<div class="box"><span class="note">La analítica por marca y zona no está incluida en tu plan. Pídela a tu asesor.</span></div>' : '<div class="box"><div class="row" style="flex-wrap:wrap"><span class="lbl">Analítica por marca y ' + (porD ? 'distrito' : 'zona') + '</span><div class="yn"><button data-act="por" data-v="zona"' + (porD ? ' aria-pressed="false"' : ' class="on" aria-pressed="true"') + '>Por zona</button><button data-act="por" data-v="distrito"' + (porD ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>Por distrito</button></div></div><div class="scroll"><table><thead><tr><th>' + (porD ? 'Distrito' : 'Zona') + '</th>' + head + '</tr></thead><tbody>' + rows + '</tbody></table></div></div>');
 }
 
-function visExc(v) {
-  var r = [];
-  if (!atendida(v)) r.push('No visitado: ' + v.motivo);
-  else {
-    if (v.venta !== 'Sí') r.push('Sin venta' + (v.nv.length ? ' (' + v.nv.join(', ') + ')' : ''));
-    var qs = kk(v).filter(function (k) { return v.marcas[k].quiebre === 'Sí'; });
-    if (qs.length) r.push('Quiebre de ' + qs.join(', '));
-    if (v.fuera) r.push('Check-in fuera de rango' + (v.dist ? ' (' + Math.round(v.dist) + ' m)' : ''));
-  }
-  return r;
+/* ---------- Visitas: resumen por vendedor, sus tiendas y la ficha al costado ---------- */
+function estVisita(v) {
+  if (!atendida(v)) return '<span class="est ma">No visitado</span>';
+  return v.venta === 'Sí' ? '<span class="est ok">Con venta</span>' : '<span class="est wa">Sin venta</span>';
 }
-function visFila(v, conVend) {
-  var p = pdvById(v.pdv);
-  return '<tr class="clic" data-act="sel" data-id="' + v.id + '"><td><b>' + esc(p.name) + '</b><br><span class="note">' + esc(p.distrito) + ' · ' + esc(zonaTxt(p.zona)) + ' · ' + esc(p.cadena) + '</span></td>' + (conVend ? '<td data-l="Vendedor">' + esc(v.vend) + '</td>' : '') + '<td class="num" data-l="Fecha y hora">' + fechaTxt(v.ts) + ' ' + hhmm(v.ts) + '</td><td data-l="Venta">' + (!atendida(v) ? '<span class="st">No visitado</span>' : (v.venta === 'Sí' ? '<span class="st ok">Con venta</span>' : '<span class="st w">Sin venta</span>')) + '</td><td data-l="Monto" class="num">' + (v.monto ? 'S/ ' + Number(v.monto).toFixed(2) : '—') + '</td><td data-l="Motivo">' + (!atendida(v) ? esc(v.motivo) : (v.nv.length ? esc(v.nv.concat(v.otro ? [v.otro] : []).join(', ')) : '<span class="note">—</span>')) + '</td></tr>';
-}
+function motivoVisita(v) { return !atendida(v) ? v.motivo || '' : v.venta === 'Sí' ? '' : (v.nv || []).concat(v.otro ? [v.otro] : []).join(', '); }
 function panelVisitas() {
-  var vs = visitasFiltradas().slice().sort(function (x, y) { return y.ts - x.ts; });
-  ui.vopen = ui.vopen || {}; ui.vmax = ui.vmax || 25; ui.emax = ui.emax || 6;
-  var pv = {}, nombres = [];
-  vs.forEach(function (v) { if (!pv[v.vend]) { pv[v.vend] = []; nombres.push(v.vend); } pv[v.vend].push(v); });
-  nombres.sort();
-  var selV = ui.sel ? vs.filter(function (x) { return String(x.id) === String(ui.sel); })[0] : null;
-  var exc = vs.filter(function (v) { return visExc(v).length; });
-  var excH = exc.length ? exc.slice(0, ui.emax).map(function (v) {
-    var p = pdvById(v.pdv);
-    return '<button class="li" style="min-height:52px" data-act="sel" data-id="' + v.id + '"><span><b>' + esc(v.vend) + ' · ' + esc(p.name) + '</b><span class="note">' + esc(visExc(v).join(' · ')) + ' · ' + fechaTxt(v.ts) + ' ' + hhmm(v.ts) + '</span></span><span class="note">Ver</span></button>';
-  }).join('') + (exc.length > ui.emax ? '<button class="out" style="margin-top:8px" data-act="emas">Ver más (' + (exc.length - ui.emax) + ')</button>' : '') : '<span class="note">Nada que revisar con estos filtros.</span>';
-  var tot = { n: 0, v: 0, m: 0, nv: 0, q: 0 };
-  var filas = nombres.map(function (nm) {
-    var L = pv[nm], at = L.filter(atendida), vta = at.filter(function (v) { return v.venta === 'Sí'; });
-    var monto = vta.reduce(function (s, v) { return s + (Number(v.monto) || 0); }, 0), nov = L.length - at.length;
-    var q = at.filter(function (v) { return kk(v).some(function (k) { return v.marcas[k].quiebre === 'Sí'; }); }).length;
-    tot.n += at.length; tot.v += vta.length; tot.m += monto; tot.nv += nov; tot.q += q;
-    var abierto = ui.vopen[nm] || (selV && selV.vend === nm);
-    var f = '<tr class="clic' + (abierto ? ' on' : '') + '" data-act="vgrp" data-k="' + esc(nm) + '" aria-expanded="' + !!abierto + '"><td><b>' + esc(nm) + '</b><br><span class="note">' + (abierto ? '▲ cerrar' : '▼ ver tiendas') + '</span></td><td class="num" data-l="Visitas">' + at.length + ' de ' + L.length + '</td><td class="num" data-l="Con venta">' + vta.length + '</td><td class="num" data-l="Monto">' + (monto ? 'S/ ' + monto.toFixed(2) : '—') + '</td><td class="num" data-l="No visitados">' + nov + '</td><td class="num" data-l="Con quiebre">' + q + '</td></tr>';
+  var vs = visitasFiltradas().slice().sort(function (x, y) { return y.ts - x.ts; }), pv = {};
+  ui.vopen = ui.vopen || {}; ui.vmax = ui.vmax || 25;
+  vs.forEach(function (v) { (pv[v.vend] = pv[v.vend] || []).push(v); });
+  var varios = uniq(vs.map(function (v) { return dkey(v.ts); })).length > 1;
+  var filas = Object.keys(pv).sort().map(function (nm) {
+    var L = pv[nm], at = L.filter(atendida), vta = at.filter(function (v) { return v.venta === 'Sí'; }), abierto = !!ui.vopen[nm];
+    var monto = vta.reduce(function (s, v) { return s + (Number(v.monto) || 0); }, 0), q = at.filter(function (v) { return conQuiebre(v).length; }).length;
+    var f = '<button class="vr" data-act="vgrp" data-k="' + esc(nm) + '" aria-expanded="' + abierto + '"><i class="pin" style="background:' + colorV(nm) + '">' + esc(iniciales(nm)) + '</i><b class="vr-n">' + esc(nm) + '</b>' +
+      '<span class="vr-v"><b>' + at.length + ' de ' + L.length + '</b><span class="ve-b"><u style="width:' + Math.round(at.length * 100 / L.length) + '%;background:' + colorV(nm) + '"></u></span></span>' +
+      '<span class="vr-c"><b>' + vta.length + '</b><span> con venta</span></span><b class="vr-m">' + (monto ? soles(monto) : '—') + '</b><span class="vr-x"><b>' + (L.length - at.length) + '</b><span> no visitados</span></span><span class="vr-q' + (q ? ' hay' : '') + '"><b>' + q + '</b><span> con quiebre</span></span><em aria-hidden="true">›</em></button>';
     if (!abierto) return f;
-    var multi = uniq(vs.map(function (v) { return dkey(v.ts); })).length > 1;
-    var sub = L.slice(0, ui.vmax).map(function (v) {
-      var p = pdvById(v.pdv), res = !atendida(v) ? 'No visitado (' + esc(v.motivo) + ')' : (v.venta === 'Sí' ? 'Con venta' : 'Sin venta' + (v.nv.length ? ' (' + esc(v.nv.concat(v.otro ? [v.otro] : []).join(', ')) + ')' : ''));
-      return '<tr class="clic" data-act="sel" data-id="' + v.id + '"><td>' + (multi ? fechaTxt(v.ts) + ' ' : '') + hhmm(v.ts) + '</td><td class="hm">' + esc(v.vend) + '</td><td><b>' + esc(p.name) + '</b></td><td class="hm">' + esc(zonaTxt(p.zona)) + '</td><td>' + res + '</td><td class="num">' + (v.monto ? 'S/ ' + Number(v.monto).toFixed(0) : '—') + '</td></tr>';
-    }).join('');
-    return f + '<tr class="subrow"><td colspan="6"><div class="scroll"><table class="vtab sub"><thead><tr><th>Hora</th><th class="hm">Vendedor</th><th>Tienda</th><th class="hm">Zona</th><th>Resultado</th><th>Monto</th></tr></thead><tbody>' + sub + '</tbody></table></div>' + (L.length > ui.vmax ? '<button class="out" style="margin:8px 0" data-act="vmas">Cargar más (' + (L.length - ui.vmax) + ')</button>' : '') + '</td></tr>';
-  }).join('') || '<tr><td colspan="6" class="note">No hay visitas con estos filtros.</td></tr>';
-  var rows = '<div class="scroll"><table class="vtab"><thead><tr><th>Vendedor</th><th>Visitas</th><th>Con venta</th><th>Monto</th><th>No visitados</th><th>Con quiebre</th></tr></thead><tbody>' + filas + '</tbody></table></div>';
-  var mas = '';
-  var det = '';
-  var v = ui.sel ? visitasTodas().filter(function (x) { return String(x.id) === String(ui.sel); })[0] : null;
-  if (v) {
-    var p = pdvById(v.pdv);
-    var ms = kk(v).map(function (k) { var m = v.marcas[k]; return '<tr><td><b>' + esc(k) + '</b><br><span class="note">' + esc(cliDe(k)) + '</span></td><td>' + (m.expo === 'Sí' ? '<span class="st ok">Correcta</span>' : '<span class="st w">Incorrecta</span>') + '</td><td>' + (m.quiebre === 'Sí' ? '<span class="st w">Con quiebre</span>' : '<span class="st ok">Sin quiebre</span>') + '</td><td class="num">' + (m.precio ? 'S/ ' + m.precio : '—') + '</td></tr>'; }).join('') || '<tr><td colspan="4" class="note">No se relevó ninguna marca.</td></tr>';
-    if (!atendida(v)) det = '<div class="box detalle"><div class="row"><h3 style="font-size:16px">' + esc(p.name) + '</h3><button class="out" data-act="cerrarsel">Cerrar detalle</button></div><span class="note">' + esc(p.addr) + ' · ' + esc(v.vend) + ' · ' + hhmm(v.ts) + '</span><p style="margin:8px 0 0"><span class="st w">No visitado</span> Motivo: <b>' + esc(v.motivo) + '</b></p></div>';
-    else det = '<div class="box detalle"><div class="row"><h3 style="font-size:16px">' + esc(p.name) + '</h3><button class="out" data-act="cerrarsel">Cerrar detalle</button></div>' +
-      '<span class="note">' + esc(p.addr) + ' · ' + esc(v.vend) + ' · ' + hhmm(v.ts) + ' · ' + v.dur + ' min en tienda' + gpsTxt(v) + '</span>' +
-      (v.venta === 'Sí' && (v.monto || v.unidades) ? '<div class="note" style="margin-top:6px">Venta: <b>' + (v.monto ? 'S/ ' + Number(v.monto).toFixed(2) : '—') + '</b> · <b>' + (v.unidades || '—') + '</b> unidades</div>' : '') +
-      '<div class="scroll"><table><thead><tr><th>Marca</th><th>Exhibición</th><th>Stock</th><th>Precio</th></tr></thead><tbody>' + ms + '</tbody></table></div>' +
-      (v.comentario ? '<div class="note" style="margin-top:8px"><b>Comentario del vendedor</b><br>' + esc(v.comentario) + '</div>' : '') +
-      (xsOf(v).length ? '<div class="note" style="margin-top:8px"><b>Datos adicionales</b><br>' + xsOf(v).join('<br>') + '</div>' : '') +
-      '<div class="thumbs" style="margin-top:10px">' + (v.fotos.map(function (f, i) { return '<div class="th big">' + fotoTile(f, v.fotosFull && v.fotosFull[i]) + '</div>'; }).join('') || '<span class="note">Sin fotos.</span>') + '</div></div>';
-  }
-  return filtros(true) + '<div class="box"><span class="lbl">Resumen por vendedor · ' + vs.length + ' visita(s)</span><div class="note" style="margin-bottom:6px">Toca el nombre de un vendedor para ver todas sus tiendas, fila por fila.</div>' + rows + '</div>' + det;
+    var dia = '';
+    return f + '<div class="vt">' + L.slice(0, ui.vmax).map(function (v) {
+      var k = dkey(v.ts), cab = varios && k !== dia ? '<h3>' + diaTxt(k) + '</h3>' : ''; dia = k;
+      return cab + '<button class="vf' + (String(v.id) === String(ui.sel) ? ' on' : '') + '" data-act="sel" data-id="' + esc(String(v.id)) + '"><span class="note">' + hhmm(v.ts) + '</span><b class="vf-n">' + esc((pdvById(v.pdv) || {}).name || '') + '</b><span class="vf-e">' + estVisita(v) + '</span><span class="note vf-m">' + esc(motivoVisita(v)) + '</span><span class="vf-q">' + (atendida(v) && conQuiebre(v).length ? '<span class="est ma">Quiebre</span>' : '') + '</span><b class="vf-s">' + (Number(v.monto) ? soles(v.monto) : '') + '</b></button>';
+    }).join('') + (L.length > ui.vmax ? '<button class="out" data-act="vmas">Cargar más (' + (L.length - ui.vmax) + ')</button>' : '') + '</div>';
+  }).join('');
+  var sel = ui.sel ? visitasTodas().filter(function (x) { return String(x.id) === String(ui.sel); })[0] : null;
+  return filtros(true) + (filas ? '<div class="vtb"><div class="vr vr-h"><span class="vr-n">Vendedor</span><span class="vr-v">Visitas</span><span class="vr-c">Con venta</span><span class="vr-m">Monto</span><span class="vr-x">No visitados</span><span class="vr-q">Con quiebre</span><em></em></div>' + filas + '</div>' : '<div class="box note">No hay visitas con estos filtros.</div>') + (sel ? fichaVisita(sel) : '');
+}
+function fichaVisita(v) {
+  var p = pdvById(v.pdv) || {}, fila = function (a, b) { return '<div><span>' + a + '</span>' + b + '</div>'; };
+  var cab = '<aside class="detalle" role="dialog" aria-label="Detalle de la visita"><div class="det-h"><h2>' + esc(p.name || '') + '</h2><button data-act="cerrarsel" aria-label="Cerrar detalle">✕</button></div>' +
+    '<span class="note">' + esc(v.vend) + ' · ' + fechaTxt(v.ts) + ', ' + hhmm(v.ts) + (v.dur ? ' · ' + v.dur + ' min en tienda' : '') + '</span><span class="note">' + esc([p.addr, zonaTxt(p.zona || '')].filter(Boolean).join(' · ')) + '</span>';
+  if (!atendida(v)) return cab + '<div class="dt">' + fila('Resultado', estVisita(v)) + fila('Motivo', '<b>' + esc(v.motivo || '—') + '</b>') + '</div></aside>';
+  var ms = kk(v).map(function (k) {
+    var m = v.marcas[k];
+    return fila(esc(k) + (m.precio ? '<span class="note"> · S/\u00a0' + esc(m.precio) + '</span>' : ''), '<span>' + (m.quiebre === 'Sí' ? '<span class="est ma">Quiebre</span> ' : '') + (m.expo === 'Sí' ? '<span class="est ok">Bien exhibida</span>' : '<span class="est wa">Mal exhibida</span>') + '</span>');
+  }).join('') || fila('Marcas', '<span class="note">Sin relevar</span>');
+  var gps = v.gps ? fila('Check-in <a href="https://www.google.com/maps?q=' + v.gps.lat + ',' + v.gps.lng + '" target="_blank" rel="noopener">ver en mapa</a>', '<span class="est ' + (v.fuera ? 'ma">Fuera de rango' : 'ok">En rango') + ' · ' + Math.round(v.dist || 0) + ' m</span>') : v.simulado ? fila('Check-in', '<span class="note">Ubicación simulada</span>') : '';
+  var venta = v.venta === 'Sí' ? '<b>' + [Number(v.monto) ? 'S/\u00a0' + Number(v.monto).toFixed(2) : '', v.unidades ? v.unidades + ' unid.' : ''].filter(Boolean).join(' · ') + '</b>' : '';
+  var extra = xsOf(v).filter(function (x) { return x.indexOf('<img') < 0; }), mot = motivoVisita(v);
+  return cab + (fotosDe(v).length ? '<div class="det-f">' + fotosDe(v).map(function (f, i) { return '<figure>' + fotoTile(f.f, f.ruta, v.id + '_' + i) + (f.n ? '<figcaption class="note">' + esc(f.n) + '</figcaption>' : '') + '</figure>'; }).join('') + '</div>' : '') +
+    '<div class="dt">' + fila('Venta', venta && venta !== '<b></b>' ? venta : estVisita(v)) + (mot ? fila('Motivo', '<b>' + esc(mot) + '</b>') : '') + ms + gps + extra.map(function (x) { return '<div><span>' + x + '</span></div>'; }).join('') + '</div>' +
+    (v.comentario ? '<p>“' + esc(v.comentario) + '”</p>' : '') + '</aside>';
 }
 
 var LOGO_SVG = '<svg width="34" height="34" viewBox="0 0 512 512" aria-hidden="true" style="vertical-align:-9px;margin-right:8px"><rect width="512" height="512" rx="110" fill="#0E7490"/><text x="256" y="350" text-anchor="middle" font-family="IBM Plex Sans, Arial, sans-serif" font-size="300" font-weight="700" fill="#fff">R</text><circle cx="372" cy="372" r="74" fill="#166534" stroke="#fff" stroke-width="14"/><path d="M338 372l26 26 46-52" fill="none" stroke="#fff" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -1084,6 +1066,7 @@ function selCuenta() {
 }
 function gerenteView(u) {
   if (!ui.cliente) return clienteView(u);
+  var dt = document.querySelector('.detalle'), dtv = dt && ui.sel === ui.selAnt ? dt.scrollTop : 0;
   var rl = document.querySelector('.ruta-l'), rlv = rl && ui.rv === ui.rvAnt ? rl.scrollTop : 0;
   var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas'], ['ruta', 'Ruta'], ['reportes', 'Reportes']].concat(perm('fotos') ? [['fotos', 'Fotos']] : [], [['form', 'Formularios']]);
   if (ui.gtab === 'fotos' && !perm('fotos')) ui.gtab = 'resumen';
@@ -1091,6 +1074,7 @@ function gerenteView(u) {
   el(cabeceraPanel(selCuenta(), (CLOUD ? accion('refrescar', 'Actualizar', 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5') : '') + (DL.mode && perm('excel') && ['resumen', 'visitas'].indexOf(ui.gtab) >= 0 ? accion('exportar', 'Excel', 'M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14') : '')) +
     '<nav class="gtabs" aria-label="Secciones del panel">' + tabs.map(function (t) { return '<button data-gtab="' + t[0] + '"' + (ui.gtab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav>' +
     '<main class="m"><div class="pad">' + body + '</div></main>', true);
+  ui.selAnt = ui.sel; if (dtv && (dt = document.querySelector('.detalle'))) dt.scrollTop = dtv;
   ui.rvAnt = ui.rv; if (rlv && (rl = document.querySelector('.ruta-l'))) rl.scrollTop = rlv;
   /* En pantallas chicas la pestaña activa puede quedar fuera de la vista */
   var nv = document.querySelector('.gtabs'), ac = nv && nv.querySelector('[aria-current]'); if (ac) nv.scrollLeft = ac.offsetLeft - (nv.clientWidth - ac.offsetWidth) / 2;
@@ -1225,10 +1209,9 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'reset') { var cfg0 = S.cfg, geo0 = S.geo; S = seed(); S.cfg = cfg0; S.geo = geo0; S.user = 'ana@demo.pe'; save(); toast('Datos reiniciados'); }
   else if (a === 'salir') { if (CLOUD) Nube.salir(); S.user = null; ui.cliente = null; ui.tab = 'ruta'; ui.pdv = null; ui.gtab = 'resumen'; ui.sel = null; save(); }
-  else if (a === 'sel') ui.sel = b.dataset.id;
+  else if (a === 'sel') { ui.sel = ui.sel === b.dataset.id ? null : b.dataset.id; }
   else if (a === 'vgrp') { ui.vopen = ui.vopen || {}; ui.vopen[b.dataset.k] = !ui.vopen[b.dataset.k]; }
   else if (a === 'vmas') ui.vmax = (ui.vmax || 25) + 25;
-  else if (a === 'emas') ui.emax = (ui.emax || 6) + 10;
   else if (a === 'cerrarsel') ui.sel = null;
   else if (a === 'limpiar') ui.f = fvacio();
   else if (a === 'addmarca' || a === 'addobj') {
@@ -1314,13 +1297,12 @@ document.addEventListener('click', function (e) {
   else if (a === 'rdia') { var dr = diaRuta().split('-'), nd = dkey(new Date(+dr[0], dr[1] - 1, +dr[2] + Number(b.dataset.v))); if (nd <= hoy()) ui.rd = nd === hoy() ? '' : nd; }
   else if (a === 'rpt') { var pn = MPINES[b.dataset.id]; if (pn) { if (window.innerWidth <= 700) window.scrollTo(0, 0); pn.openPopup(); } else toast('Esta visita no tiene ubicación'); return; }
   else if (a === 'fmas') ui.fmas = (ui.fmas || 60) + 60;
-  else if (a === 'vervisita') { ui.gtab = 'visitas'; ui.sel = b.dataset.id; }
+  else if (a === 'vervisita') { ui.gtab = 'visitas'; ui.sel = b.dataset.id; var vv = visitasTodas().filter(function (x) { return String(x.id) === ui.sel; })[0]; if (vv) { ui.vopen = ui.vopen || {}; ui.vopen[vv.vend] = true; } }
   else if (a === 'zipfotos') { descargarFotos(); }
   else if (a === 'refrescar') { Nube.refrescar(); Nube.sincronizar(); toast('Actualizando…'); return; }
   else if (a === 'sincr') { Nube.sincronizar(); toast('Enviando…'); return; }
   if (CLOUD) Nube.cfgSync();
   render();
-  if (a === 'sel') { var dd = document.querySelector('.detalle'); if (dd && dd.scrollIntoView) dd.scrollIntoView({ block: 'start' }); }
 });
 
 document.addEventListener('change', function (e) {
@@ -1466,4 +1448,8 @@ document.addEventListener('keydown', function (e) {
 document.addEventListener('keydown', function (e) {
   if (ui.gtab !== 'fotos' || !document.querySelector('.ff') || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   if (e.key === 'ArrowRight') pasoFoto(1); else if (e.key === 'ArrowLeft') pasoFoto(-1);
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || document.getElementById('lb') || !document.querySelector('.detalle')) return;
+  ui.sel = null; render();
 });
