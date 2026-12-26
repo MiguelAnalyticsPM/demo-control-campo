@@ -123,7 +123,7 @@ var Nube = (function () {
     }
     api.paso = 'datos';
     var q = function (t) { return todas(function () { return sb.from(t).select('*').order('id'); }); };
-    var R = await Promise.all([q('cuentas'), q('perfiles'), q('marcas'), q('objetivos'), q('datos_adicionales'), q('puntos'), q('ruta_puntos'), q('config_venta').catch(function () { return []; }), q('organizaciones').catch(function () { return []; })]);
+    var R = await Promise.all([q('cuentas'), q('perfiles'), q('marcas'), q('objetivos'), q('datos_adicionales'), q('puntos'), q('ruta_puntos'), q('config_venta').catch(function () { return []; }), q('organizaciones').catch(function () { return []; }), sb.from('visita_marcas').select('medidas').range(0, 0)]);
     var cuentas = R[0], perfiles = R[1], marcas = R[2], objs = R[3], extras = R[4], puntos = R[5], ruta = R[6];
     CU = {}; CUID = {}; PN = {};
     cuentas.forEach(function (c) { CU[c.id] = c.nombre; CUID[c.nombre] = c.id; });
@@ -141,6 +141,7 @@ var Nube = (function () {
     (R[7] || []).forEach(function (r) { if (CU[r.cuenta_id]) cfg.metas[CU[r.cuenta_id]] = r.metas || {}; });
     (R[7] || []).forEach(function (r) { var c = CU[r.cuenta_id]; if (c) { cfg.venta[c] = { motivos: r.motivos || [], monto: r.pedir_monto !== false, unid: r.pedir_unidades !== false, fotos: r.pedir_fotos !== false }; known.venta[c] = JSON.stringify(cfg.venta[c]); } });
     cfg.org = ((R[8] || []).filter(function (o) { return o.id === org; })[0] || {}).nombre || '';
+    cfg.med = !(R[9] && R[9].error && /medidas/.test(R[9].error.message || '')); /* existe la columna medidas (SQL 16) */
     S.cfg = cfg; api.snap = snapshot();
     VENDS.length = 0;
     perfiles.filter(function (p) { return p.rol === 'vendedor'; }).forEach(function (p) { VENDS.push({ n: p.nombre, cli: CU[p.cuenta_id] || '', id: p.id }); });
@@ -205,6 +206,11 @@ var Nube = (function () {
     Object.defineProperty(r, '__full', { value: full, enumerable: false }); return r;
   }
   api.firmar = firmar; api.url = function (r) { return URLS[r]; };
+  /* Una marca revisada: lo que no se preguntó queda vacío */
+  var MEDK = ['disp', 'f', 'ft', 'plano', 'promo', 'esp', 'mat'];
+  function sino(x) { return x === true ? 'Sí' : x === false ? 'No' : ''; }
+  function marcaDe(m) { var o = { expo: sino(m.exhibicion_correcta), quiebre: sino(m.quiebre) }; MEDK.forEach(function (k) { if (m.medidas && m.medidas[k] !== undefined) o[k] = m.medidas[k]; }); if (m.precio != null) o.precio = Number(m.precio).toFixed(2); return o; }
+  function bool(x) { return x ? x === 'Sí' : null; }
   api.leer = async function (dias, soloMias) {
     var desde = iso(Date.now() - dias * 86400000);
     var vq = function () { var b = sb.from('visitas').select('*').gte('inicio', desde).order('inicio', { ascending: false }).order('id'); return soloMias ? b.eq('vendedor_id', me.id) : b; };
@@ -225,8 +231,7 @@ var Nube = (function () {
       v.marcas = {};
       (mv[r.id] || []).forEach(function (m) {
         var n = mid[m.marca_id]; if (!n) return;
-        v.marcas[n] = { expo: m.exhibicion_correcta ? 'Sí' : 'No', quiebre: m.quiebre ? 'Sí' : 'No' };
-        if (m.precio != null) v.marcas[n].precio = Number(m.precio).toFixed(2);
+        v.marcas[n] = marcaDe(m);
         var ex = conUrl(m.datos_adicionales); if (Object.keys(ex).length) { v.marcas[n].extra = ex; v.marcas[n].xfull = ex.__full; }
       });
       v.fotos = []; v.fotosFull = [];
@@ -240,9 +245,9 @@ var Nube = (function () {
   /* Para Resumen y reportes de meses pasados: solo cifras, sin fotos */
   api.leerPeriodo = async function (a, b) {
     var q = function (t, campos) { return todas(function () { return sb.from(t).select(campos).gte('inicio', iso(a)).lt('inicio', iso(b)).order('id'); }); };
-    var R = await Promise.all([q('visitas', 'id,punto_id,vendedor_id,inicio,estado,motivo_no_visita,venta,monto_venta,unidades_venta'), q('visita_marcas', 'id,visita_id,marca_id,exhibicion_correcta,quiebre,precio')]);
+    var R = await Promise.all([q('visitas', 'id,punto_id,vendedor_id,inicio,estado,motivo_no_visita,venta,monto_venta,unidades_venta'), q('visita_marcas', 'id,visita_id,marca_id,exhibicion_correcta,quiebre,precio' + (S.cfg.med ? ',medidas' : ''))]);
     var mid = {}, mv = {}; S.cfg.marcas.forEach(function (m) { mid[m._id] = m.n; });
-    R[1].forEach(function (m) { if (mid[m.marca_id]) (mv[m.visita_id] = mv[m.visita_id] || {})[mid[m.marca_id]] = { expo: m.exhibicion_correcta ? 'Sí' : 'No', quiebre: m.quiebre ? 'Sí' : 'No', precio: m.precio }; });
+    R[1].forEach(function (m) { if (mid[m.marca_id]) (mv[m.visita_id] = mv[m.visita_id] || {})[mid[m.marca_id]] = marcaDe(m); });
     return R[0].map(function (r) { return { id: r.id, pdv: r.punto_id, vend: PN[r.vendedor_id] || '', ts: Date.parse(r.inicio), estado: r.estado === 'no_visitado' ? 'no' : 'ok', motivo: r.motivo_no_visita || '', venta: r.venta === true ? 'Sí' : r.venta === false ? 'No' : '', monto: r.monto_venta, unidades: r.unidades_venta, nv: [], marcas: mv[r.id] || {}, fotos: [] }; });
   };
   api.refrescar = async function (primera) {
@@ -263,7 +268,7 @@ var Nube = (function () {
         api.ult = {};
         vs.slice().sort(function (a, b) { return a.ts - b.ts; }).forEach(function (v) {
           if (!atendida(v)) return;
-          Object.keys(v.marcas).forEach(function (k) { (api.ult[v.pdv] = api.ult[v.pdv] || {})[k] = { expo: v.marcas[k].expo, quiebre: v.marcas[k].quiebre, precio: v.marcas[k].precio, ts: v.ts }; });
+          Object.keys(v.marcas).forEach(function (k) { (api.ult[v.pdv] = api.ult[v.pdv] || {})[k] = Object.assign({}, v.marcas[k], { extra: undefined, ts: v.ts }); });
         });
       } else {
         api.vis = vs;
@@ -325,7 +330,9 @@ var Nube = (function () {
       fila.datos_adicionales = await fx(v.extra, '');
       for (var k of Object.keys(v.marcas || {})) {
         var m = v.marcas[k], mc = S.cfg.marcas.filter(function (x) { return x.n === k; })[0]; if (!mc) continue;
-        marcasFilas.push({ visita_id: v.id, org_id: org, marca_id: mc._id, exhibicion_correcta: m.expo === 'Sí', quiebre: m.quiebre === 'Sí', precio: m.precio ? Number(m.precio) : null, datos_adicionales: await fx(m.extra, k + '|'), inicio: iso(v.ts) });
+        var med = {}; MEDK.forEach(function (x) { if (m[x] !== undefined && m[x] !== '') med[x] = m[x]; });
+        marcasFilas.push({ visita_id: v.id, org_id: org, marca_id: mc._id, exhibicion_correcta: bool(m.expo), quiebre: bool(m.quiebre), precio: m.precio ? Number(m.precio) : null, datos_adicionales: await fx(m.extra, k + '|'), inicio: iso(v.ts) });
+        if (S.cfg.med) marcasFilas[marcasFilas.length - 1].medidas = med;
       }
     }
     var r = await sb.from('visitas').upsert(fila, { onConflict: 'id' }); if (r.error) throw r.error;
