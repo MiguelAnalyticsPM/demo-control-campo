@@ -173,7 +173,7 @@ var Nube = (function () {
     if (r.error) { toast(err(r.error)); await api.cargar({ id: me.id, email: USERS[0].email }); render(); } else toast('Guardado');
   };
   api.duenoAdd = async function (o, nombre) {
-    var r = await sb.from('cuentas').insert({ id: uuid(), org_id: o.id, nombre: nombre });
+    var r = await sb.from('cuentas').insert({ id: uuid(), org_id: o.id, nombre: nombre, permisos: { analitica: true, excel: true, fotos: true, canales: [] } });
     if (r.error) toast(err(r.error)); else { toast('Cuenta agregada'); await api.cargar({ id: me.id, email: USERS[0].email }); }
     render();
   };
@@ -372,12 +372,10 @@ var Nube = (function () {
     var r = await sb.from('config_venta').upsert({ org_id: org, cuenta_id: CUID[cuenta], metas: metas }, { onConflict: 'cuenta_id' });
     if (r.error) throw new Error(/metas/.test(r.error.message) ? 'Falta correr el SQL 13 en Supabase para guardar metas' : err(r.error));
   };
-  api.canalSet = async function (ids, canal) {
-    for (var i = 0; i < ids.length; i += 100) {
-      var r = await sb.from('puntos').update({ cadena: canal || null }).in('id', ids.slice(i, i + 100)).select('id');
-      if (r.error) throw new Error(err(r.error));
-      if (!r.data || r.data.length < Math.min(100, ids.length - i)) throw new Error('No se pudo guardar el canal');
-    }
+  api.canalSet = async function (id, canal) {
+    var r = await sb.from('puntos').update({ cadena: canal || null }).eq('id', id).select('id');
+    if (r.error) throw new Error(err(r.error));
+    if (!r.data.length) throw new Error('No se pudo guardar el canal');
   };
   api.cfgSync = async function () {
     if (!me || me.rol !== 'gerente' || snapshot() === api.snap) return;

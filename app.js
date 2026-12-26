@@ -9,42 +9,42 @@ var USERS = [
 ];
 /* Puntos de la ruta de Ana */
 var PUNTOS = [
-  { id: 1, name: 'Bodega San Juan', addr: 'Av. Universitaria 1820, Los Olivos', hora: '8:45', zona: 'Los Olivos', cadena: 'Bodega' },
-  { id: 2, name: 'Minimarket El Sol', addr: 'Jr. Los Pinos 340, Los Olivos', hora: '9:15', zona: 'Los Olivos', cadena: 'Minimarket' },
-  { id: 3, name: 'Farmacia Salud Total', addr: 'Av. Alfredo Mendiola 3120, Independencia', hora: '9:40', zona: 'Independencia', cadena: 'Farmacia' },
-  { id: 4, name: 'Bodega Doña Rosa', addr: 'Calle Las Flores 88, Independencia', hora: '10:20', zona: 'Independencia', cadena: 'Bodega' },
-  { id: 5, name: 'Autoservicio Central', addr: 'Av. Tomás Valle 1450, Los Olivos', hora: '10:50', zona: 'Los Olivos', cadena: 'Autoservicio' },
-  { id: 6, name: 'Tienda Don Pepe', addr: 'Jr. Huaraz 510, Comas', hora: '11:30', zona: 'Comas', cadena: 'Bodega' },
-  { id: 7, name: 'Minimarket La Esquina', addr: 'Av. Túpac Amaru 2210, Comas', hora: '12:10', zona: 'Comas', cadena: 'Minimarket' },
-  { id: 8, name: 'Bodega Los Andes', addr: 'Calle Cusco 72, Comas', hora: '12:45', zona: 'Comas', cadena: 'Bodega' }
+  { id: 1, name: 'Bodega San Juan', addr: 'Av. Universitaria 1820, Los Olivos', hora: '8:45', zona: 'Los Olivos', cadena: 'Tradicional' },
+  { id: 2, name: 'Minimarket El Sol', addr: 'Jr. Los Pinos 340, Los Olivos', hora: '9:15', zona: 'Los Olivos', cadena: 'Tradicional' },
+  { id: 3, name: 'Farmacia Salud Total', addr: 'Av. Alfredo Mendiola 3120, Independencia', hora: '9:40', zona: 'Independencia', cadena: 'Farmacias' },
+  { id: 4, name: 'Bodega Doña Rosa', addr: 'Calle Las Flores 88, Independencia', hora: '10:20', zona: 'Independencia', cadena: 'Tradicional' },
+  { id: 5, name: 'Autoservicio Central', addr: 'Av. Tomás Valle 1450, Los Olivos', hora: '10:50', zona: 'Los Olivos', cadena: 'Moderno' },
+  { id: 6, name: 'Tienda Don Pepe', addr: 'Jr. Huaraz 510, Comas', hora: '11:30', zona: 'Comas', cadena: 'Tradicional' },
+  { id: 7, name: 'Minimarket La Esquina', addr: 'Av. Túpac Amaru 2210, Comas', hora: '12:10', zona: 'Comas', cadena: 'Tradicional' },
+  { id: 8, name: 'Bodega Los Andes', addr: 'Calle Cusco 72, Comas', hora: '12:45', zona: 'Comas', cadena: 'Tradicional' }
 ];
 /* Puntos de otros vendedores (solo para el panel del gerente) */
 var OTROS = [
-  { id: 11, name: 'Botica Fasa Comas', addr: 'Av. Belaunde 410, Comas', zona: 'Comas', cadena: 'Farmacia', v: 'Carlos M.' },
-  { id: 12, name: 'Bodega El Chino', addr: 'Jr. Ayacucho 215, Comas', zona: 'Comas', cadena: 'Bodega', v: 'Carlos M.' },
-  { id: 13, name: 'Minimarket Palomino', addr: 'Av. Los Incas 880, Comas', zona: 'Comas', cadena: 'Minimarket', v: 'Carlos M.' },
-  { id: 14, name: 'Autoservicio Norte', addr: 'Av. Universitaria 3300, Independencia', zona: 'Independencia', cadena: 'Autoservicio', v: 'Diana T.' },
-  { id: 15, name: 'Farmacia Vida', addr: 'Av. Izaguirre 120, Independencia', zona: 'Independencia', cadena: 'Farmacia', v: 'Diana T.' },
-  { id: 16, name: 'Bodega La Unión', addr: 'Jr. Tarma 77, Los Olivos', zona: 'Los Olivos', cadena: 'Bodega', v: 'Diana T.' },
-  { id: 17, name: 'Minimarket Surco Centro', addr: 'Av. Primavera 1500, Surco', zona: 'Surco', cadena: 'Minimarket', v: 'Jorge Q.' },
-  { id: 18, name: 'Farmacia San Borja', addr: 'Av. Aviación 2100, Surco', zona: 'Surco', cadena: 'Farmacia', v: 'Jorge Q.' },
-  { id: 19, name: 'Autoservicio Mercado', addr: 'Av. Benavides 560, Surco', zona: 'Surco', cadena: 'Autoservicio', v: 'Jorge Q.' },
-  { id: 20, name: 'Bodega Chalaca', addr: 'Av. Sáenz Peña 330, Callao', zona: 'Callao', cadena: 'Bodega', v: 'Jorge Q.' },
-  { id: 21, name: 'Botica Callao Plaza', addr: 'Av. Colonial 900, Callao', zona: 'Callao', cadena: 'Farmacia', v: 'Jorge Q.' },
-  { id: 22, name: 'Minimarket Puerto', addr: 'Av. Argentina 1200, Callao', zona: 'Callao', cadena: 'Minimarket', v: 'Carlos M.' }
+  { id: 11, name: 'Botica Fasa Comas', addr: 'Av. Belaunde 410, Comas', zona: 'Comas', cadena: 'Farmacias', v: 'Carlos M.' },
+  { id: 12, name: 'Bodega El Chino', addr: 'Jr. Ayacucho 215, Comas', zona: 'Comas', cadena: 'Tradicional', v: 'Carlos M.' },
+  { id: 13, name: 'Minimarket Palomino', addr: 'Av. Los Incas 880, Comas', zona: 'Comas', cadena: 'Tradicional', v: 'Carlos M.' },
+  { id: 14, name: 'Autoservicio Norte', addr: 'Av. Universitaria 3300, Independencia', zona: 'Independencia', cadena: 'Moderno', v: 'Diana T.' },
+  { id: 15, name: 'Farmacia Vida', addr: 'Av. Izaguirre 120, Independencia', zona: 'Independencia', cadena: 'Farmacias', v: 'Diana T.' },
+  { id: 16, name: 'Bodega La Unión', addr: 'Jr. Tarma 77, Los Olivos', zona: 'Los Olivos', cadena: 'Tradicional', v: 'Diana T.' },
+  { id: 17, name: 'Minimarket Surco Centro', addr: 'Av. Primavera 1500, Surco', zona: 'Surco', cadena: 'Tradicional', v: 'Jorge Q.' },
+  { id: 18, name: 'Farmacia San Borja', addr: 'Av. Aviación 2100, Surco', zona: 'Surco', cadena: 'Farmacias', v: 'Jorge Q.' },
+  { id: 19, name: 'Autoservicio Mercado', addr: 'Av. Benavides 560, Surco', zona: 'Surco', cadena: 'Moderno', v: 'Jorge Q.' },
+  { id: 20, name: 'Bodega Chalaca', addr: 'Av. Sáenz Peña 330, Callao', zona: 'Callao', cadena: 'Tradicional', v: 'Jorge Q.' },
+  { id: 21, name: 'Botica Callao Plaza', addr: 'Av. Colonial 900, Callao', zona: 'Callao', cadena: 'Farmacias', v: 'Jorge Q.' },
+  { id: 22, name: 'Minimarket Puerto', addr: 'Av. Argentina 1200, Callao', zona: 'Callao', cadena: 'Tradicional', v: 'Carlos M.' }
 ];
 OTROS.push(
-  { id: 23, name: 'Bodega Zárate', addr: 'Av. Las Flores 1500, San Juan de Lurigancho', zona: 'San Juan de Lurigancho', cadena: 'Bodega', v: 'Diana T.' },
-  { id: 24, name: 'Botica Ate Vitarte', addr: 'Av. Nicolás Ayllón 4200, Ate', zona: 'Ate', cadena: 'Farmacia', v: 'Diana T.' },
-  { id: 25, name: 'Minimarket Santa Clara', addr: 'Carretera Central 1100, Ate', zona: 'Ate', cadena: 'Minimarket', v: 'Diana T.' },
-  { id: 26, name: 'Autoservicio La Victoria', addr: 'Av. Aviación 800, La Victoria', zona: 'La Victoria', cadena: 'Autoservicio', v: 'Jorge Q.' },
-  { id: 27, name: 'Farmacia Larco', addr: 'Av. Larco 700, Miraflores', zona: 'Miraflores', cadena: 'Farmacia', v: 'Jorge Q.' },
-  { id: 28, name: 'Bodega Villa Sol', addr: 'Av. Pachacútec 600, Villa El Salvador', zona: 'Villa El Salvador', cadena: 'Bodega', v: 'Carlos M.' }
+  { id: 23, name: 'Bodega Zárate', addr: 'Av. Las Flores 1500, San Juan de Lurigancho', zona: 'San Juan de Lurigancho', cadena: 'Tradicional', v: 'Diana T.' },
+  { id: 24, name: 'Botica Ate Vitarte', addr: 'Av. Nicolás Ayllón 4200, Ate', zona: 'Ate', cadena: 'Farmacias', v: 'Diana T.' },
+  { id: 25, name: 'Minimarket Santa Clara', addr: 'Carretera Central 1100, Ate', zona: 'Ate', cadena: 'Tradicional', v: 'Diana T.' },
+  { id: 26, name: 'Autoservicio La Victoria', addr: 'Av. Aviación 800, La Victoria', zona: 'La Victoria', cadena: 'Moderno', v: 'Jorge Q.' },
+  { id: 27, name: 'Farmacia Larco', addr: 'Av. Larco 700, Miraflores', zona: 'Miraflores', cadena: 'Farmacias', v: 'Jorge Q.' },
+  { id: 28, name: 'Bodega Villa Sol', addr: 'Av. Pachacútec 600, Villa El Salvador', zona: 'Villa El Salvador', cadena: 'Tradicional', v: 'Carlos M.' }
 );
 OTROS.push(
-  { id: 29, name: 'Bodega Santa Rosa', addr: 'Av. Izaguirre 900, Los Olivos', zona: 'Los Olivos', cadena: 'Bodega', v: 'Luis R.' },
-  { id: 30, name: 'Minimarket Condor', addr: 'Av. Universitaria 2500, Independencia', zona: 'Independencia', cadena: 'Minimarket', v: 'Luis R.' },
-  { id: 31, name: 'Farmacia Comas Plaza', addr: 'Av. Belaunde 1300, Comas', zona: 'Comas', cadena: 'Farmacia', v: 'Luis R.' }
+  { id: 29, name: 'Bodega Santa Rosa', addr: 'Av. Izaguirre 900, Los Olivos', zona: 'Los Olivos', cadena: 'Tradicional', v: 'Luis R.' },
+  { id: 30, name: 'Minimarket Condor', addr: 'Av. Universitaria 2500, Independencia', zona: 'Independencia', cadena: 'Tradicional', v: 'Luis R.' },
+  { id: 31, name: 'Farmacia Comas Plaza', addr: 'Av. Belaunde 1300, Comas', zona: 'Comas', cadena: 'Farmacias', v: 'Luis R.' }
 );
 /* Zonas de Lima: Norte, Sur, Este, Centro y Callao. Cada zona agrupa distritos (ejemplo, se podrá editar). */
 var ZONAS = ['Norte', 'Sur', 'Este', 'Centro', 'Callao'];
@@ -69,6 +69,9 @@ var CFG0 = {
 var OBJ0 = ['Revisar la exhibición de las marcas', 'Verificar stock y quiebres', 'Registrar precios en tienda', 'Ofrecer y registrar la venta'];
 CFG0.clientes.forEach(function (c) { OBJ0.forEach(function (n) { CFG0.objetivos.push({ n: n, cliente: c, excepto: [] }); }); });
 CFG0.metas = { 'Cuenta Alfa': { cob: 85, pv: 45, expo: 80, monto: 450, mes: 26000 }, 'Cuenta Beta': { cob: 85, pv: 45, mes: 30000 } };
+/* Los canales los habilita el dueño en cada cuenta: se cotizan aparte. El gerente solo elige entre ellos */
+var CANALES0 = ['Tradicional', 'Moderno', 'Farmacias', 'Mayoristas'];
+CFG0.cuentas = {}; CFG0.clientes.forEach(function (c) { CFG0.cuentas[c] = { perm: { analitica: true, canales: CANALES0.slice(0, 3) } }; });
 var TIPOS = ['Sí/No', 'Número', 'Texto corto', 'Elegir una opción', 'Foto'];
 function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objetivos : S.cfg.extras); }
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
@@ -79,7 +82,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b49';
+var VERSION = '26-dic b50';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -1112,53 +1115,45 @@ function guardarMetas(c) {
 /* ---------- Tiendas y canales ---------- */
 if (!CLOUD) aplicarCanales();
 /* En modo local los cambios se guardan aparte de las tiendas de ejemplo */
-function aplicarCanales() { var m = S.cfg.canales || {}; TODOS.forEach(function (p) { if (p.id in m) p.cadena = m[p.id]; }); }
-/* Un canal existe mientras alguna tienda lo use; los recién creados esperan en ui.cann */
-function canales() { return uniq(TODOS.map(function (p) { return p.cadena; }).filter(Boolean).concat(ui.cann || [])).sort(function (a, b) { return a.localeCompare(b, 'es'); }); }
-function tiendasCta() { return TODOS.filter(function (p) { var cs = p.ctas || [cliV(p.v)]; return !cliSel() || !cs.filter(Boolean).length || cs.indexOf(cliSel()) >= 0; }); }
+function aplicarCanales() { var m = S.cfg.canalPto || {}; TODOS.forEach(function (p) { if (p.id in m) p.cadena = m[p.id]; }); }
+function ctasDe(p) { return (p.ctas || [cliV(p.v)]).filter(Boolean); }
+function tiendasCta() { return TODOS.filter(function (p) { var cs = ctasDe(p); return !cliSel() || !cs.length || cs.indexOf(cliSel()) >= 0; }); }
+/* Mientras el dueño no los defina, valen los que ya usan las tiendas de la cuenta */
+function canalesDe(c) { var l = cInfo(c).perm.canales; return Array.isArray(l) ? l : uniq(TODOS.filter(function (p) { return ctasDe(p).indexOf(c) >= 0; }).map(function (p) { return p.cadena; }).filter(Boolean)); }
+function canales(cs) { return uniq([].concat.apply([], cs.map(canalesDe))).sort(function (a, b) { return a.localeCompare(b, 'es'); }); }
+function sinCanal(p) { var cs = ctasDe(p); return !p.cadena || canales(cs.length ? cs : habilitadas()).indexOf(p.cadena) < 0; }
 function canalesBox() {
-  var ts = tiendasCta(), sin = ts.filter(function (p) { return !p.cadena; }).length, q = norm(ui.canq || ''), cs = canales();
-  if (!sin) ui.canf = false;
-  var l = ts.filter(function (p) { return (!ui.canf || !p.cadena) && (!q || norm(p.name + ' ' + p.distrito + ' ' + p.cadena).indexOf(q) >= 0); }), mx = ui.canm || 30;
-  var ed = ui.can === null || ui.can === undefined ? '' : '<div class="cned"><input id="cann" class="txt" maxlength="40" placeholder="Nombre del canal" aria-label="Nombre del canal" value="' + esc(ui.can) + '"><button class="btn" data-act="canok">Guardar</button><button class="out" data-act="canno">Cancelar</button></div>';
-  return '<h3>Canales</h3><div class="cns">' + cs.map(function (c) { var n = ts.filter(function (p) { return p.cadena === c; }).length; return '<button data-act="caned" data-v="' + esc(c) + '"' + (ui.can === c ? ' class="on"' : '') + ' aria-label="Cambiar nombre de ' + esc(c) + '">' + esc(c) + '<span>' + n + '</span></button>'; }).join('') + '<button class="mas" data-act="caned" data-v="">+ Agregar canal</button></div>' + ed +
-    '<h3>Tiendas</h3><div class="cnb"><input id="canq" class="txt" placeholder="Buscar tienda" aria-label="Buscar tienda" value="' + esc(ui.canq || '') + '" autocomplete="off">' + (sin ? '<button class="cnf' + (ui.canf ? ' on' : '') + '" data-act="canf" aria-pressed="' + !!ui.canf + '">Sin canal: ' + sin + '</button>' : '') + '</div>' +
-    (l.slice(0, mx).map(function (p) { return '<div class="cnt"><b>' + esc(p.name) + '</b><span class="note">' + esc(p.distrito) + '</span><select data-canal="' + esc(p.id) + '" aria-label="Canal de ' + esc(p.name) + '"' + (p.cadena ? '' : ' class="no"') + '><option value="">' + (p.cadena ? 'Sin canal' : 'Elegir canal') + '</option>' + cs.map(function (c) { return '<option' + (c === p.cadena ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>'; }).join('') || '<p class="note">No hay tiendas con esa búsqueda.</p>') +
+  var ts = tiendasCta(), pend = ts.filter(sinCanal), q = norm(ui.canq || ''), cs = canales(cliSel() ? [cliSel()] : habilitadas());
+  if (!pend.length) ui.canf = false;
+  var l = (ui.canf ? pend : ts).filter(function (p) { return !q || norm(p.name + ' ' + p.distrito + ' ' + p.cadena).indexOf(q) >= 0; }), mx = ui.canm || 30;
+  return '<h3>Canales habilitados</h3>' + (cs.length ? '<div class="cns">' + cs.map(function (c) { return '<span>' + esc(c) + '<small>' + ts.filter(function (p) { return p.cadena === c; }).length + '</small></span>'; }).join('') + '</div>' : '') + '<p class="note cnn">' + (cs.length ? 'Para sumar un canal' : 'Todavía no tienes canales. Para habilitarlos') + ', contacta a tu asesor.</p>' +
+    '<h3>Tiendas</h3><div class="cnb"><input id="canq" class="txt" placeholder="Buscar tienda" aria-label="Buscar tienda" value="' + esc(ui.canq || '') + '" autocomplete="off">' + (pend.length ? '<button class="cnf' + (ui.canf ? ' on' : '') + '" data-act="canf" aria-pressed="' + !!ui.canf + '">Sin canal: ' + pend.length + '</button>' : '') + '</div>' +
+    (l.slice(0, mx).map(function (p) {
+      var esta = cs.indexOf(p.cadena) >= 0;
+      return '<div class="cnt"><b>' + esc(p.name) + '</b><span class="note">' + esc(p.distrito) + '</span><select data-canal="' + esc(p.id) + '" aria-label="Canal de ' + esc(p.name) + '"' + (sinCanal(p) ? ' class="no"' : '') + '><option value="">' + (p.cadena ? 'Sin canal' : 'Elegir canal') + '</option>' + (p.cadena && !esta ? '<option value="' + esc(p.cadena) + '" selected disabled>' + esc(p.cadena) + ' (no habilitado)</option>' : '') + cs.map(function (c) { return '<option' + (c === p.cadena ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>';
+    }).join('') || '<p class="note">No hay tiendas con esa búsqueda.</p>') +
     (l.length > mx ? '<button class="out" style="margin-top:14px" data-act="canm">Ver más (' + (l.length - mx) + ')</button>' : '');
 }
-/* Pone el canal a esas tiendas. En la nube primero se guarda y recién después se muestra */
-function ponerCanal(ps, c, msj) {
+/* En la nube primero se guarda y recién después se muestra */
+function ponerCanal(p, c) {
   var listo = function () {
-    S.cfg.canales = S.cfg.canales || {};
-    ps.forEach(function (p) { p.cadena = c; if (!CLOUD) S.cfg.canales[p.id] = c; });
-    ui.can = null; save(); render(); toast(msj);
+    p.cadena = c; if (!CLOUD) { S.cfg.canalPto = S.cfg.canalPto || {}; S.cfg.canalPto[p.id] = c; }
+    save(); render(); toast('Canal guardado');
   };
   if (!CLOUD) return listo();
-  Nube.canalSet(ps.map(function (p) { return p.id; }), c).then(listo, function (e) { render(); toast(e.message); });
-}
-function guardarCanal() {
-  var n = document.getElementById('cann').value.trim().replace(/\s+/g, ' '), v = ui.can;
-  if (!n) { toast('Escribe el nombre del canal'); return; }
-  if (n === v) { ui.can = null; render(); return; }
-  /* "farmacia" y "Farmacia" son el mismo canal */
-  var ya = canales().filter(function (c) { return c !== v && norm(c) === norm(n); })[0];
-  if (ya) { toast('Ya existe el canal ' + ya); return; }
-  ui.cann = (ui.cann || []).filter(function (c) { return c !== v; });
-  var ps = v ? TODOS.filter(function (p) { return p.cadena === v; }) : [];
-  if (ps.length) { ponerCanal(ps, n, 'Canal actualizado'); return; }
-  ui.cann.push(n); ui.can = null; render(); toast('Ahora elígelo en tus tiendas');
+  Nube.canalSet(p.id, c).then(listo, function (e) { render(); toast(e.message); });
 }
 function panelForm() {
   var mias = function (l) { return l.filter(function (x) { return !cliSel() || x.cliente === cliSel(); }).length; };
   var nm = (cliSel() ? [cliSel()] : S.cfg.clientes).reduce(function (t, c) { return t + METAS.filter(function (x) { return metaOn(c, x[0]); }).length; }, 0);
-  var no = mias(S.cfg.objetivos.filter(function (o) { return !o.off; })), nk = mias(S.cfg.marcas), nx = mias(S.cfg.extras), ts = tiendasCta(), sinC = ts.filter(function (p) { return !p.cadena; }).length;
+  var no = mias(S.cfg.objetivos.filter(function (o) { return !o.off; })), nk = mias(S.cfg.marcas), nx = mias(S.cfg.extras), ts = tiendasCta(), sinC = ts.filter(sinCanal).length;
   var SEC = [
     ['obj', 'Objetivos', no ? plural(no, 'activo', 'activos') : 'Ninguno activo', 'Lo que el vendedor ve al abrir la tienda. Lo que apagues no le sale.', 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2'],
     ['metas', 'Metas', nm ? plural(nm, 'activa', 'activas') : 'Ninguna activa', 'Lo que apagues no sale en los reportes. Sin número, sale sin color.', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
     ['venta', 'Venta y fotos', cliSel() ? plural(vcfg(cliSel()).motivos.length, 'motivo', 'motivos') + ' de no venta' : 'Por cuenta', 'Lo que se le pide al vendedor en cada visita.', 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
     ['marcas', 'Marcas', nk ? plural(nk, 'marca', 'marcas') : 'Sin marcas', 'Las que se revisan en cada tienda.', 'M4 12V4h8l8 8-8 8zM8 8h.01'],
     ['datos', 'Datos adicionales', nx ? plural(nx, 'dato', 'datos') : 'Ninguno todavía', 'Algo propio de tu cuenta, por ejemplo material POP o frentes en góndola.', 'M12 5v14M5 12h14'],
-    ['canales', 'Tiendas y canales', ts.length && !sinC ? plural(uniq(ts.map(function (p) { return p.cadena; })).length, 'canal', 'canales') : sinC ? plural(sinC, 'tienda sin canal', 'tiendas sin canal') : 'Sin tiendas', 'El canal de cada tienda es el que sale en el Resumen y los reportes.', 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6']
+    ['canales', 'Tiendas y canales', ts.length && !sinC ? plural(canales(cliSel() ? [cliSel()] : habilitadas()).length, 'canal', 'canales') : sinC ? plural(sinC, 'tienda sin canal', 'tiendas sin canal') : 'Sin tiendas', 'El canal de cada tienda es el que sale en el Resumen y los reportes.', 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6']
   ];
   var act = SEC.filter(function (x) { return x[0] === ui.fsec; })[0] || SEC[0];
   return '<div class="fm' + (ui.fsec ? ' abierta' : '') + '"><nav class="sm" aria-label="Secciones de Formularios">' + SEC.map(function (x) {
@@ -1253,12 +1248,18 @@ function duenoOrgs() {
   S.cfg.cuentas = S.cfg.cuentas || {};
   return [{ id: 'local', nombre: 'Empresa demo', cuentas: S.cfg.clientes.map(function (c) { var i = cInfo(c); return { id: c, n: c, hab: i.hab, perm: i.perm }; }) }];
 }
+/* Canales que pagó la cuenta. Sin definir, el gerente trabaja con los que ya usan sus tiendas */
+function canalesDueno(c, oi) {
+  var on = c.perm.canales || (CLOUD ? [] : canalesDe(c.n)), ab = ui.dcan === oi + '|' + c.id, at = ' data-o="' + oi + '" data-id="' + esc(c.id) + '"';
+  return '<div class="dcn"><span class="note">Canales contratados: ' + (CLOUD && !c.perm.canales ? 'sin definir' : on.length) + '</span><div class="cns">' + uniq(CANALES0.concat(on)).map(function (x) { var si = on.indexOf(x) >= 0; return '<button data-act="dcan"' + at + ' data-v="' + esc(x) + '" aria-pressed="' + si + '"' + (si ? ' class="on"' : '') + '>' + (si ? '✓ ' : '') + esc(x) + '</button>'; }).join('') + (ab ? '' : '<button class="mas" data-act="dcanmas"' + at + '>+ Otro canal</button>') + '</div>' +
+    (ab ? '<div class="cned"><input id="cann" class="txt" maxlength="40" placeholder="Nombre del canal" aria-label="Nombre del canal"><button class="btn" data-act="dcanok"' + at + '>Agregar</button><button class="out" data-act="dcanmas">Cancelar</button></div>' : '') + '</div>';
+}
 function duenoView(u) {
   var PL = [['analitica', 'Analítica']];
   var orgs = duenoOrgs().map(function (o, oi) {
     return '<div class="box"><span class="lbl">Empresa cliente</span><h3 style="font-size:18px;margin:2px 0">' + esc(o.nombre) + '</h3><span class="note" style="display:block;margin-bottom:6px">Cuentas que lleva (cada cuenta es una marca o laboratorio que atiende)</span>' + (o.cuentas.map(function (c) {
       return '<div class="item"><div class="row"><b>' + esc(c.n) + '</b><button class="out" data-act="dhab" data-o="' + oi + '" data-id="' + esc(c.id) + '">' + (c.hab ? 'Habilitada ✓ · Pausar' : 'Pausada · Habilitar') + '</button></div>' +
-        '<div class="note" style="margin-top:6px">' + PL.map(function (p) { return '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:14px"><input type="checkbox" data-act="dperm" data-o="' + oi + '" data-id="' + esc(c.id) + '" data-k="' + p[0] + '"' + (c.perm[p[0]] ? ' checked' : '') + '> ' + p[1] + '</label>'; }).join('') + '</div></div>';
+        '<div class="note" style="margin-top:6px">' + PL.map(function (p) { return '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:14px"><input type="checkbox" data-act="dperm" data-o="' + oi + '" data-id="' + esc(c.id) + '" data-k="' + p[0] + '"' + (c.perm[p[0]] ? ' checked' : '') + '> ' + p[1] + '</label>'; }).join('') + '</div>' + canalesDueno(c, oi) + '</div>';
     }).join('') || '<span class="note">Sin cuentas.</span>') +
       '<div class="q-row"><input id="dnc_' + oi + '" class="txt" style="width:62%" placeholder="Nueva cuenta"><button class="btn g" style="width:auto;padding:0 14px" data-act="dadd" data-o="' + oi + '">Agregar</button></div></div>';
   }).join('');
@@ -1292,7 +1293,7 @@ document.addEventListener('click', function (e) {
   var gt = e.target.closest('[data-gtab]');
   var fs = e.target.closest('[data-fsec]');
   if ((gt || fs) && !salirSeccion()) return;
-  if (fs) { ui.fsec = fs.dataset.fsec; ui.ed = null; ui.exp = null; ui.nxOpen = false; ui.can = null; ui.canf = false; ui.canq = ''; ui.canm = 0; render(); window.scrollTo(0, 0); return; }
+  if (fs) { ui.fsec = fs.dataset.fsec; ui.ed = null; ui.exp = null; ui.nxOpen = false; ui.canf = false; ui.canq = ''; ui.canm = 0; render(); window.scrollTo(0, 0); return; }
   if (gt) { ui.fsec = ''; ui.ffsel = ''; ui.fmas = 0; if (ui.gtab === 'ruta' && gt.dataset.gtab === 'ruta') ui.rv = ''; ui.gtab = gt.dataset.gtab; ui.sel = null; render(); return; }
   var b = e.target.closest('[data-act]'); if (!b) return;
   ui.avisado = false;
@@ -1417,25 +1418,30 @@ document.addEventListener('click', function (e) {
     it2.n = nn; ui.ed = null; save(); toast('Cambios guardados');
   }
   else if (a === 'rpdf') { imprimirReporte(); return; }
-  else if (a === 'caned') { ui.can = b.dataset.v; render(); document.getElementById('cann').focus(); return; }
-  else if (a === 'canno') ui.can = null;
-  else if (a === 'canok') { guardarCanal(); return; }
   else if (a === 'canf') { ui.canf = !ui.canf; ui.canm = 0; }
   else if (a === 'canm') ui.canm = (ui.canm || 30) + 30;
   else if (a === 'metasave') { guardarMetas(b.dataset.c); return; }
   else if (a === 'logodel') { ponerLogo(cliSel(), ''); return; }
   else if (a === 'rxls') { if (tipoRep() === 'marca') excelMarcaZona(); else excelCierre(); return; }
-  else if (a === 'dhab' || a === 'dperm' || a === 'dadd') {
+  else if (a === 'dcanmas') { ui.dcan = b.dataset.id ? b.dataset.o + '|' + b.dataset.id : ''; render(); if (ui.dcan) document.getElementById('cann').focus(); return; }
+  else if (a === 'dhab' || a === 'dperm' || a === 'dadd' || a === 'dcan' || a === 'dcanok') {
     var oo = duenoOrgs()[+b.dataset.o];
     if (a === 'dadd') {
       var dn = document.getElementById('dnc_' + b.dataset.o), nm2 = dn ? dn.value.trim() : '';
       if (!nm2) { toast('Escribe el nombre de la cuenta'); return; }
       if (oo.cuentas.some(function (c) { return c.n === nm2; })) { toast('Ya existe'); return; }
       if (CLOUD) { Nube.duenoAdd(oo, nm2); return; }
-      S.cfg.clientes.push(nm2); OBJ0.forEach(function (n) { S.cfg.objetivos.push({ n: n, cliente: nm2, excepto: [] }); }); save(); toast('Cuenta agregada');
+      S.cfg.clientes.push(nm2); OBJ0.forEach(function (n) { S.cfg.objetivos.push({ n: n, cliente: nm2, excepto: [] }); }); S.cfg.cuentas = S.cfg.cuentas || {}; S.cfg.cuentas[nm2] = { perm: { analitica: true, canales: [] } }; save(); toast('Cuenta agregada');
     } else {
       var cc = oo.cuentas.filter(function (c) { return String(c.id) === b.dataset.id; })[0]; if (!cc) return;
-      if (a === 'dhab') cc.hab = !cc.hab; else cc.perm[b.dataset.k] = !!b.checked;
+      if (a === 'dcan' || a === 'dcanok') {
+        var lc = (cc.perm.canales || (CLOUD ? [] : canalesDe(cc.n))).slice(), nc = a === 'dcan' ? b.dataset.v : document.getElementById('cann').value.trim().replace(/\s+/g, ' ');
+        if (!nc) { toast('Escribe el nombre del canal'); return; }
+        /* "farmacias" y "Farmacias" son el mismo canal */
+        if (a === 'dcanok') { nc = CANALES0.filter(function (x) { return norm(x) === norm(nc); })[0] || nc; if (lc.some(function (x) { return norm(x) === norm(nc); })) { toast('Ya está habilitado'); return; } }
+        cc.perm.canales = lc.indexOf(nc) >= 0 ? lc.filter(function (x) { return x !== nc; }) : lc.concat(nc); ui.dcan = '';
+      }
+      else if (a === 'dhab') cc.hab = !cc.hab; else cc.perm[b.dataset.k] = !!b.checked;
       if (CLOUD) Nube.duenoSet(cc);
       else { S.cfg.cuentas = S.cfg.cuentas || {}; S.cfg.cuentas[cc.n] = Object.assign({}, S.cfg.cuentas[cc.n], { hab: cc.hab, perm: cc.perm }); save(); }
     }
@@ -1484,9 +1490,9 @@ document.addEventListener('click', function (e) {
 document.addEventListener('change', function (e) {
   if (e.target.id === 'selcta') {
     if (!salirSeccion()) { e.target.value = ui.cliente; return; }
-    ui.cliente = e.target.value; ui.f.marca = ''; ui.f.vend = ''; ui.sel = null; ui.ffsel = ''; ui.rpd = ''; ui.can = null; ui.canf = false; ui.canq = ''; render(); if (!ui.cliente) window.scrollTo(0, 0); return;
+    ui.cliente = e.target.value; ui.f.marca = ''; ui.f.vend = ''; ui.sel = null; ui.ffsel = ''; ui.rpd = ''; ui.canf = false; ui.canq = ''; render(); if (!ui.cliente) window.scrollTo(0, 0); return;
   }
-  if (e.target.dataset && e.target.dataset.canal) { var tc = TODOS.filter(function (p) { return String(p.id) === e.target.dataset.canal; }); ponerCanal(tc, e.target.value, 'Canal guardado'); return; }
+  if (e.target.dataset && e.target.dataset.canal) { ponerCanal(TODOS.filter(function (p) { return String(p.id) === e.target.dataset.canal; })[0], e.target.value); return; }
   if (e.target.id === 'logoc') { subirLogo(e.target.files[0]); return; }
   var inp = e.target;
   if (inp.classList && inp.classList.contains('xin') && ui.draft) { render(); return; }
