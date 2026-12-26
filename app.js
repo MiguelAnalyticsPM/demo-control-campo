@@ -79,7 +79,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b43';
+var VERSION = '26-dic b44';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -149,7 +149,7 @@ var SEEDV = (function () {
     });
     var venta = rnd() < 0.55 ? 'Sí' : 'No';
     var nv = venta === 'No' ? [NOVENTA[Math.floor(rnd() * 5)]] : [];
-    out.push(Object.assign(base, { dur: 12 + Math.floor(rnd() * 16), venta: venta, monto: venta === 'Sí' ? 40 + Math.floor(rnd() * 180) : '', unidades: venta === 'Sí' ? 4 + Math.floor(rnd() * 24) : '', nv: nv, otro: '', marcas: mm, fotos: rnd() < 0.8 ? ['@ej'] : [] }));
+    out.push(Object.assign(base, { dur: 12 + Math.floor(rnd() * 16), venta: venta, monto: venta === 'Sí' ? 40 + Math.floor(rnd() * 180) : '', unidades: venta === 'Sí' ? 4 + Math.floor(rnd() * 24) : '', nv: nv, otro: '', marcas: mm, fotos: rnd() < 0.8 ? ['@ej', '@ej', '@ej'] : [] }));
   });
   return out;
 })();
@@ -453,9 +453,9 @@ function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; 
 function periodoAct() { var f = ui.f; if (f.desde === hoy() && f.hasta === hoy()) return 'hoy'; if (!f.desde && !f.hasta) return 'todo'; if (f.hasta === hoy() && f.desde === dkey(Date.now() - 6 * 86400000)) return '7'; return ''; }
 var FNOM = { zona: 'Zona', distrito: 'Distrito', cadena: 'Cadena', marca: 'Marca', vend: 'Vendedor', venta: 'Venta', estado: 'Estado', quiebre: 'Quiebre' };
 function vtxt(k, v) { return k === 'zona' ? zonaTxt(v) : (k === 'venta' ? (v === 'Sí' ? 'Con venta' : 'Sin venta') : (k === 'estado' ? (v === 'no' ? 'No visitados' : 'Atendidas') : (k === 'quiebre' ? 'Solo con quiebre' : v))); }
-function filtros(conVenta) {
+function filtros(conVenta, extra) {
   var f = ui.f, pa = periodoAct();
-  var seg = [['hoy', 'Hoy'], ['7', 'Últimos 7 días'], ['todo', 'Todos']].map(function (x) { return '<button data-act="rango" data-v="' + x[0] + '"' + (pa === x[0] ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + x[1] + '</button>'; }).join('');
+  var seg = [['hoy', 'Hoy'], ['7', '7 días'], ['todo', 'Todo']].map(function (x) { return '<button data-act="rango" data-v="' + x[0] + '"' + (pa === x[0] ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + x[1] + '</button>'; }).join('');
   var keys = ['zona', 'distrito', 'cadena', 'marca', 'vend'].concat(conVenta ? ['venta', 'estado'] : []).concat(['quiebre']);
   var activos = keys.filter(function (k) { return f[k]; });
   var act = activos.length + (pa === '' ? 1 : 0);
@@ -472,10 +472,33 @@ function filtros(conVenta) {
     sel('quiebre', 'Quiebre de stock', [['Sí', 'Solo con quiebre']]) + '</div></div>' : '';
   return '<div class="fbar" role="group" aria-label="Filtros"><div class="yn seg">' + seg + '</div>' +
     '<button class="btn g" data-act="fabrir" aria-expanded="' + !!ui.fopen + '">Filtros' + (act ? ' (' + act + ')' : '') + (ui.fopen ? ' ▴' : ' ▾') + '</button>' +
-    (act ? '<button class="out" data-act="limpiar">Limpiar</button>' : '') + '</div>' +
+    (act ? '<button class="out" data-act="limpiar">Limpiar</button>' : '') + (extra || '') + '</div>' +
     (chips ? '<div class="chipsb" style="margin:0">' + chips + '</div>' : '') + panel;
 }
-function fotoTile(f, ruta) { return f === '@ej' ? '<div class="ej">Foto de ejemplo</div>' : '<img alt="Foto de la visita" data-foto="1"' + (ruta ? ' data-ruta="' + esc(ruta) + '"' : '') + ' src="' + f + '">'; }
+/* Góndola dibujada para el modo ejemplo; la misma semilla da siempre el mismo dibujo */
+var GOND = {};
+function gondola(sem) {
+  if (GOND[sem]) return GOND[sem];
+  var h = 7, i; for (i = 0; i < sem.length; i++) h = (h * 31 + sem.charCodeAt(i)) % 2147483647;
+  var az = function () { h = h * 48271 % 2147483647; return h / 2147483647; }; az(); az();
+  var en = function (a, b) { return Math.floor(a + az() * (b - a + 1)); }, uno = function (l) { return l[en(0, l.length - 1)]; };
+  var cj = uno([['#C2410C', '#F59E0B', '#FDE68A'], ['#1D4ED8', '#93C5FD', '#E0F2FE'], ['#15803D', '#86EFAC', '#FEF9C3'], ['#9D174D', '#F9A8D4', '#FFE4E6'], ['#0F766E', '#FCD34D', '#F8FAFC']]);
+  var o = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><rect width="640" height="480" fill="' + uno(['#D6CFC4', '#C9D1D9', '#DDD6C8']) + '"/>';
+  [144, 298, 451].forEach(function (y) {
+    for (var x = 12; x < 600;) {
+      var c = uno(cj), n = en(2, 5), w = en(30, 48), a = en(72, 112), rd = uno([2, 3, 10]);
+      while (n-- && x < 634 - w) {
+        if (az() > 0.1) o += '<rect x="' + x + '" y="' + (y - a) + '" width="' + w + '" height="' + a + '" rx="' + rd + '" fill="' + c + '"/><rect x="' + (x + 4) + '" y="' + Math.round(y - a * 0.62) + '" width="' + (w - 8) + '" height="' + Math.round(a * 0.3) + '" fill="#fff" opacity=".75"/>';
+        x += w + 3;
+      }
+      x += 9;
+    }
+    o += '<rect y="' + y + '" width="640" height="14" fill="#6B7280"/><rect y="' + (y + 14) + '" width="640" height="10" opacity=".16"/>';
+    for (var t = 20; t < 600; t += 88) o += '<rect x="' + t + '" y="' + (y + 1) + '" width="38" height="12" fill="#FEF9C3"/>';
+  });
+  return GOND[sem] = 'data:image/svg+xml,' + encodeURIComponent(o + '</svg>');
+}
+function fotoTile(f, ruta, sem) { return f === '@ej' ? '<img alt="Foto de ejemplo" data-foto="1" loading="lazy" src="' + gondola(sem || '1') + '">' : '<img alt="Foto de la visita" data-foto="1" loading="lazy"' + (ruta ? ' data-ruta="' + esc(ruta) + '"' : '') + ' src="' + f + '">'; }
 function abrirFoto(src, ruta) {
   var o = document.createElement('div'); o.id = 'lb'; o.className = 'lb';
   o.innerHTML = '<button class="lbx" data-lbx="1" aria-label="Cerrar">Cerrar ✕</button><img alt="Foto ampliada" src="' + src + '"><span class="note lbn">' + (ruta ? 'Cargando la foto en calidad completa…' : '') + '</span>';
@@ -809,11 +832,46 @@ function dibujarMapa() {
   if (ll.length > 1) MAPA.fitBounds(L.latLngBounds(ll), { padding: [30, 30], maxZoom: 16 }); else MAPA.setView(ll[0], 16);
 }
 
+/* Todas las fotos de una visita: las de la visita y las que pidió el gerente */
+function fotosDe(v) {
+  return (v.fotos || []).map(function (f, i) { return { f: f, ruta: v.fotosFull && v.fotosFull[i], n: '' }; }).concat(fotosExtra(v));
+}
+var ORDEN = [['quiebre', 'Quiebres primero'], ['hora', 'Más recientes'], ['tienda', 'Tienda (A a Z)'], ['vend', 'Vendedor']];
+function visitasConFotos() {
+  var t = (ui.fq || '').trim().toLowerCase(), o = ui.fo || 'quiebre', nom = function (v) { return pdvById(v.pdv).name; };
+  /* visitasFiltradas ya viene de la más reciente a la más antigua; ese orden desempata */
+  return visitasFiltradas().filter(function (v) { return fotosDe(v).length && (!t || nom(v).toLowerCase().indexOf(t) >= 0); }).map(function (v, i) { return { v: v, i: i, q: conQuiebre(v).length ? 0 : 1, n: nom(v) }; }).sort(function (a, b) {
+    return (o === 'quiebre' ? a.q - b.q : o === 'tienda' ? a.n.localeCompare(b.n, 'es') : o === 'vend' ? a.v.vend.localeCompare(b.v.vend, 'es') : 0) || a.i - b.i;
+  }).map(function (x) { return x.v; });
+}
+function fichaFotos(v, vs) {
+  var p = pdvById(v.pdv), fs = fotosDe(v), i = Math.min(ui.ffi || 0, fs.length - 1), pos = vs.indexOf(v), ult = pos === vs.length - 1 && i === fs.length - 1;
+  var ms = kk(v).map(function (k) { var m = v.marcas[k]; return '<div><span>' + esc(k) + (m.precio ? '<span class="note"> · S/\u00a0' + esc(m.precio) + '</span>' : '') + '</span><span>' + (m.quiebre === 'Sí' ? '<span class="est ma">Quiebre</span> ' : '') + (m.expo === 'Sí' ? '<span class="est ok">Bien exhibida</span>' : m.expo === 'No' ? '<span class="est wa">Mal exhibida</span>' : '') + '</span></div>'; }).join('');
+  var venta = v.venta === 'Sí' ? (v.monto ? soles(v.monto) : 'Con venta') : 'Sin venta' + (v.nv && v.nv.length ? ': ' + v.nv.concat(v.otro ? [v.otro] : []).join(', ') : '');
+  return '<div class="box ffi"><button class="back" data-ffsel="">‹ Todas las tiendas</button><div class="bf">' + fotoTile(fs[i].f, fs[i].ruta, v.id + '_' + i) +
+    (pos || i ? '<button class="nv l" data-ffpaso="-1" aria-label="Foto anterior">‹</button>' : '') + (ult ? '' : '<button class="nv r" data-ffpaso="1" aria-label="Foto siguiente">›</button>') + '<span class="bfn">' + (fs[i].n ? esc(fs[i].n) + ' · ' : '') + (i + 1) + ' de ' + fs.length + '</span></div>' +
+    (fs.length > 1 ? '<div class="tir">' + fs.map(function (x, k) { return '<button data-ffi="' + k + '"' + (k === i ? ' class="on"' : '') + ' aria-label="Foto ' + (k + 1) + '">' + fotoTile(x.f, x.ruta, v.id + '_' + k).replace(' data-foto="1"', '') + '</button>'; }).join('') + '</div>' : '') +
+    '<div class="fic"><h2>' + esc(p.name) + '</h2><span class="note">' + esc(v.vend) + ' · ' + fechaTxt(v.ts) + ', ' + hhmm(v.ts) + ' · ' + esc(p.distrito) + '</span><div class="dt">' + ms + '<div><span>Venta</span><b>' + esc(venta) + '</b></div></div>' + (v.comentario ? '<p>' + esc(v.comentario) + '</p>' : '') +
+    '<button class="btn g" data-act="vervisita" data-id="' + esc(String(v.id)) + '">Ver visita completa</button></div></div>';
+}
 function panelFotos() {
-  var vs = visitasFiltradas(), tiles = [];
-  vs.forEach(function (v) { var p = pdvById(v.pdv); fotosExtra(v).forEach(function (x) { tiles.push('<figure class="gal"><div class="th big">' + fotoTile(x.f, x.ruta) + '</div><figcaption><b>' + esc(p.name) + '</b><br><span class="note">' + esc(x.n) + ' · ' + esc(v.vend) + '</span></figcaption></figure>'); }); v.fotos.forEach(function (f, i) { tiles.push('<figure class="gal">' + '<div class="th big">' + fotoTile(f, v.fotosFull && v.fotosFull[i]) + '</div><figcaption><b>' + esc(p.name) + '</b><br><span class="note">' + esc(v.vend) + ' · ' + hhmm(v.ts) + '</span></figcaption></figure>'); }); });
-  return filtros(false) + (tiles.length ? '<div class="row" style="margin:8px 0"><span></span><button class="btn g" style="width:auto;height:38px;padding:0 14px" data-act="zipfotos"' + (ui.zip ? ' disabled' : '') + '>' + (ui.zip ? 'Preparando zip…' : 'Descargar fotos (' + tiles.length + ')') + '</button></div>' : '') + '<div class="note">' + tiles.length + ' foto(s). Usa "Solo con quiebre" y la marca para revisar rápido sin salir a campo.</div>' +
-    '<div class="galeria">' + (tiles.join('') || '<span class="note">No hay fotos con estos filtros.</span>') + '</div>';
+  var vs = visitasConFotos(), total = vs.reduce(function (s, v) { return s + fotosDe(v).length; }, 0), tope = ui.fmas || 60;
+  var act = vs.filter(function (v) { return String(v.id) === String(ui.ffsel); })[0], v = act || vs[0], porV = ui.fo === 'vend', prev = null, varios = periodoAct() !== 'hoy';
+  var bar = '<label class="fbu"><input id="fq" class="txt" type="search" placeholder="Buscar tienda" aria-label="Buscar tienda" autocomplete="off" value="' + esc(ui.fq || '') + '"></label>' +
+    '<label class="fsel"><span>Vendedor</span><select data-f="vend"><option value="">Todos</option>' + vendsF().map(function (x) { return '<option' + (ui.f.vend === x.n ? ' selected' : '') + '>' + esc(x.n) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="fsel"><span>Ordenar por</span><select data-rv="fo">' + ORDEN.map(function (x) { return '<option value="' + x[0] + '"' + ((ui.fo || 'quiebre') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>';
+  var cab = '<div class="ff-c"><b>' + plural(vs.length, 'visita', 'visitas') + '</b><span class="note">' + plural(total, 'foto', 'fotos') + '</span>' + (total ? '<button class="btn g" data-act="zipfotos"' + (ui.zip ? ' disabled' : '') + '>' + (ui.zip ? 'Preparando…' : 'Descargar') + '</button>' : '') + '</div>';
+  var min = vs.slice(0, tope).map(function (x) {
+    var q = conQuiebre(x).length, g = porV && x.vend !== prev ? '<h3>' + esc(x.vend) + '</h3>' : ''; prev = x.vend;
+    return g + '<button class="mt' + (x === v ? ' on' : '') + (x === act ? ' act' : '') + '" data-ffsel="' + esc(String(x.id)) + '"><span class="mf">' + fotoTile(fotosDe(x)[0].f, '', x.id + '_0').replace(' data-foto="1"', '') + (q ? '<span class="est ma">Quiebre</span>' : '') + '</span><b>' + esc(pdvById(x.pdv).name) + '</b><span class="note">' + esc((porV ? '' : x.vend + ' · ') + (varios ? fechaTxt(x.ts) : hhmm(x.ts))) + '</span></button>';
+  }).join('');
+  return filtros(false, bar) + (v ? '<div class="ff' + (act ? ' abierta' : '') + '"><div class="fl">' + cab + '<div class="mts">' + min + '</div>' + (vs.length > tope ? '<button class="btn g" style="margin-top:14px" data-act="fmas">Cargar más (' + (vs.length - tope) + ')</button>' : '') + '</div>' + fichaFotos(v, vs) + '</div>' : '<div class="box empty"><b>No hay fotos con estos filtros.</b>Prueba con 7 días o quita algún filtro.</div>');
+}
+function pasoFoto(d) {
+  var vs = visitasConFotos(), v = vs.filter(function (x) { return String(x.id) === String(ui.ffsel); })[0] || vs[0]; if (!v) return;
+  var i = Math.min(ui.ffi || 0, fotosDe(v).length - 1) + d, p = vs.indexOf(v);
+  if (i < 0) { if (!p) return; v = vs[p - 1]; i = fotosDe(v).length - 1; } else if (i >= fotosDe(v).length) { if (p === vs.length - 1) return; v = vs[p + 1]; i = 0; }
+  ui.ffsel = v.id; ui.ffi = i; render();
 }
 
 function cfgLista(t, lista) {
@@ -982,6 +1040,8 @@ function gerenteView(u) {
   el(cabeceraPanel(selCuenta(), (CLOUD ? accion('refrescar', 'Actualizar', 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5') : '') + (DL.mode && perm('excel') && ['resumen', 'visitas'].indexOf(ui.gtab) >= 0 ? accion('exportar', 'Excel', 'M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14') : '')) +
     '<nav class="gtabs" aria-label="Secciones del panel">' + tabs.map(function (t) { return '<button data-gtab="' + t[0] + '"' + (ui.gtab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav>' +
     '<main class="m"><div class="pad">' + body + '</div></main>', true);
+  /* En pantallas chicas la pestaña activa puede quedar fuera de la vista */
+  var nv = document.querySelector('.gtabs'), ac = nv && nv.querySelector('[aria-current]'); if (ac) nv.scrollLeft = ac.offsetLeft - (nv.clientWidth - ac.offsetWidth) / 2;
 }
 
 function duenoOrgs() {
@@ -1017,11 +1077,19 @@ document.addEventListener('click', function (e) {
   if (ft) { abrirFoto(ft.getAttribute('src'), ft.dataset.ruta); return; }
   var t = e.target.closest('[data-tab]');
   if (t) { ui.tab = t.dataset.tab; render(); return; }
+  var ff = e.target.closest('[data-ffsel],[data-ffi],[data-ffpaso]');
+  if (ff) {
+    if (ff.dataset.ffpaso) { pasoFoto(Number(ff.dataset.ffpaso)); return; }
+    if (ff.dataset.ffi !== undefined) { ui.ffi = Number(ff.dataset.ffi); render(); return; }
+    /* En el celular la ficha ocupa la pantalla: al volver se recupera el punto de la lista */
+    var movil = window.innerWidth <= 700, abre = !!ff.dataset.ffsel, vuelve = ui.ffy || 0; if (movil && abre) ui.ffy = window.scrollY;
+    ui.ffsel = ff.dataset.ffsel; ui.ffi = 0; render(); if (movil) window.scrollTo(0, abre ? 0 : vuelve); return;
+  }
   var gt = e.target.closest('[data-gtab]');
   var fs = e.target.closest('[data-fsec]');
   if ((gt || fs) && !salirSeccion()) return;
   if (fs) { ui.fsec = fs.dataset.fsec; ui.ed = null; ui.exp = null; ui.nxOpen = false; render(); window.scrollTo(0, 0); return; }
-  if (gt) { ui.fsec = ''; ui.gtab = gt.dataset.gtab; ui.sel = null; render(); return; }
+  if (gt) { ui.fsec = ''; ui.ffsel = ''; ui.fmas = 0; ui.gtab = gt.dataset.gtab; ui.sel = null; render(); return; }
   var b = e.target.closest('[data-act]'); if (!b) return;
   ui.avisado = false;
   var a = b.dataset.act, d = ui.draft;
@@ -1190,6 +1258,8 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'reintentar') { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('sb-') === 0) localStorage.removeItem(k); }); } catch (x) {} location.reload(); return; }
   else if (a === 'nxabrir') ui.nxOpen = true;
+  else if (a === 'fmas') ui.fmas = (ui.fmas || 60) + 60;
+  else if (a === 'vervisita') { ui.gtab = 'visitas'; ui.sel = b.dataset.id; }
   else if (a === 'zipfotos') { descargarFotos(); }
   else if (a === 'refrescar') { Nube.refrescar(); Nube.sincronizar(); toast('Actualizando…'); return; }
   else if (a === 'sincr') { Nube.sincronizar(); toast('Enviando…'); return; }
@@ -1199,13 +1269,13 @@ document.addEventListener('click', function (e) {
 });
 
 document.addEventListener('change', function (e) {
-  if (e.target.id === 'selcta') { ui.cliente = e.target.value; ui.f.marca = ''; ui.f.vend = ''; ui.sel = null; ui.rpd = ''; render(); return; }
+  if (e.target.id === 'selcta') { ui.cliente = e.target.value; ui.f.marca = ''; ui.f.vend = ''; ui.sel = null; ui.ffsel = ''; ui.rpd = ''; render(); return; }
   if (e.target.id === 'logoc') { subirLogo(e.target.files[0]); return; }
   var inp = e.target;
   if (inp.classList && inp.classList.contains('xin') && ui.draft) { render(); return; }
   if (inp.dataset && inp.dataset.ed && ui.ed) { ui.ed[inp.dataset.ed] = inp.type === 'checkbox' ? inp.checked : inp.value; render(); return; }
-  if (inp.dataset && inp.dataset.rv) { ui[inp.dataset.rv] = inp.value; render(); return; }
-  if (inp.dataset && inp.dataset.f) { ui.f[inp.dataset.f] = inp.value; if (inp.dataset.f === 'zona') ui.f.distrito = ''; render(); return; }
+  if (inp.dataset && inp.dataset.rv) { ui[inp.dataset.rv] = inp.value; ui.ffsel = ''; render(); return; }
+  if (inp.dataset && inp.dataset.f) { ui.f[inp.dataset.f] = inp.value; ui.ffsel = ''; if (inp.dataset.f === 'zona') ui.f.distrito = ''; render(); return; }
   if (inp.dataset && inp.dataset.nmc) { ui.nmc = inp.value; return; }
   if (inp.dataset && inp.dataset.nx) { ui.nx[inp.dataset.nx] = inp.type === 'checkbox' ? inp.checked : inp.value; render(); return; }
   if (inp.classList && inp.classList.contains('xfoto') && ui.draft) {
@@ -1234,6 +1304,7 @@ document.addEventListener('change', function (e) {
 document.addEventListener('input', function (e) {
   var t = e.target, d = ui.draft;
   if (t.id === 'exq') { ui.q = t.value; var pos0 = t.selectionStart; render(); var q0 = document.getElementById('exq'); if (q0) { q0.focus(); try { q0.setSelectionRange(pos0, pos0); } catch (x) {} } return; }
+  if (t.id === 'fq') { ui.fq = t.value; ui.ffsel = ''; var pf = t.selectionStart; render(); var q1 = document.getElementById('fq'); if (q1) { q1.focus(); try { q1.setSelectionRange(pf, pf); } catch (x) {} } return; }
   if (t.id === 'pmo') { if (ui.pm) ui.pm.o = t.value; return; }
   if (t.id === 'cmt') { if (d) d.comentario = t.value; return; }
   if (t.id === 'xn') { ui.nx.n = t.value; return; }
@@ -1260,7 +1331,7 @@ function descargarFotos() {
   if (ui.zip) return;
   if (typeof JSZip === 'undefined') { toast('No se cargó el compresor. Revisa tu conexión y recarga.'); return; }
   var items = [], clean = function (t) { return String(t || '').replace(/[^\w\-áéíóúñÁÉÍÓÚÑ ]+/g, '').trim().replace(/ +/g, '_').slice(0, 40); };
-  visitasFiltradas().forEach(function (v) {
+  visitasConFotos().forEach(function (v) {
     var p = pdvById(v.pdv) || { name: 'punto' }, base = dkey(v.ts) + '_' + clean(v.vend) + '_' + clean(p.name);
     fotosExtra(v).forEach(function (x, i) { items.push({ f: x.f, ruta: x.ruta, n: base + '_' + clean(x.n) + '.jpg' }); });
     (v.fotos || []).forEach(function (f, i) { if (esFoto(f)) items.push({ f: f, ruta: v.fotosFull && v.fotosFull[i], n: base + '_' + (i + 1) + '.jpg' }); });
@@ -1336,4 +1407,8 @@ if (CLOUD) {
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter' || !e.target.classList || !e.target.classList.contains('ot')) return;
   e.preventDefault(); if (e.target.value.trim()) agregarObj(e.target.closest('.ol').id.slice(5));
+});
+document.addEventListener('keydown', function (e) {
+  if (ui.gtab !== 'fotos' || !document.querySelector('.ff') || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (e.key === 'ArrowRight') pasoFoto(1); else if (e.key === 'ArrowLeft') pasoFoto(-1);
 });

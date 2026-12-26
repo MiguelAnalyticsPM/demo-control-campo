@@ -64,7 +64,7 @@ nav.tabs button[aria-current=page]{color:var(--acc);font-weight:600;box-shadow:i
 .thumbs{display:flex;flex-wrap:wrap;gap:10px}
 .gris{font-size:12px;color:#64748B}
 .app.wide{max-width:1180px}
-.gtabs{display:flex;background:var(--surf);border-bottom:1px solid var(--line);overflow-x:auto}
+.gtabs{position:relative;display:flex;background:var(--surf);border-bottom:1px solid var(--line);overflow-x:auto}
 .gtabs button{border:0;background:none;padding:14px 18px;color:var(--mut);font-weight:500;min-height:48px;white-space:nowrap}
 .gtabs button[aria-current=page]{color:var(--acc);font-weight:600;box-shadow:inset 0 -3px 0 var(--acc)}
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
@@ -216,6 +216,29 @@ textarea.txt{height:auto;padding:12px 14px;line-height:1.7;font-family:inherit;r
   .mg{grid-template-columns:1fr;gap:10px}.mc{padding:13px 14px}.mi input{font-size:26px!important}
   .oi{flex-wrap:wrap;gap:0 10px;padding:0 6px 4px 0}.ot{flex:1 0 100%;height:42px;padding-top:6px}.oi .tg{margin-left:auto}
   .nmk{grid-template-columns:1fr 1fr}.nmk .btn{grid-column:1/-1}.fsv{flex-wrap:wrap}
+}
+/* Fotos */
+.fbar .seg{background:#E2E8F0;border-radius:6px;padding:3px;flex-wrap:nowrap}.fbar .seg button,.fbar .seg button+button{border:0;border-radius:4px;background:none;height:34px;padding:0 14px;font-size:13px;white-space:nowrap}.fbar .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.18)}
+.fbar .fsel{flex-direction:row;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500}.fbar .fsel select{min-width:0}
+.fbu{flex:1 1 180px;max-width:260px}.fbu .txt{height:40px}
+.ff{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,480px);gap:20px;align-items:start}
+.ff-c{display:flex;align-items:baseline;gap:8px;min-height:40px;margin-bottom:10px}.ff-c b{font-size:16px;font-weight:600}.ff-c .btn{width:auto;height:38px;padding:0 16px;margin-left:auto}
+.mts{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:14px 10px}.mts h3{grid-column:1/-1;font-size:14px;margin-top:6px}
+.mt{border:0;padding:0;background:none;text-align:left;color:inherit;min-width:0}.mt b,.mt .note{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mt b{font-size:13px;font-weight:600;margin-top:6px}
+.mf{display:block;position:relative;aspect-ratio:4/3;border-radius:6px;overflow:hidden;background:#E2E8F0}.mf img,.tir img{display:block;width:100%;height:100%;object-fit:cover}.mf .est{position:absolute;top:6px;left:6px}
+.mt.on .mf{outline:3px solid var(--acc);outline-offset:2px}.mt:focus-visible .mf{outline:3px solid var(--ink);outline-offset:2px}
+.ffi.box{padding:0;overflow:hidden;border-radius:8px;position:sticky;top:12px}.ffi .back{display:none}
+.bf{position:relative;aspect-ratio:4/3;background:var(--ink)}.bf img{display:block;width:100%;height:100%;object-fit:contain;cursor:zoom-in}
+.nv{position:absolute;top:50%;margin-top:-22px;width:44px;height:44px;border:0;border-radius:50%;background:#fff;color:var(--ink);font-size:24px;line-height:1;padding:0 0 4px;box-shadow:0 1px 4px rgba(15,23,42,.35)}.nv.l{left:12px}.nv.r{right:12px}
+.bfn{position:absolute;right:12px;bottom:12px;background:rgba(15,23,42,.82);color:#fff;border-radius:4px;padding:3px 9px;font-size:12.5px}
+.tir{display:flex;gap:8px;padding:10px 16px 0;overflow-x:auto}.tir button{flex:none;width:72px;height:54px;border:0;padding:0;border-radius:4px;overflow:hidden;opacity:.6}.tir button.on{opacity:1;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--acc)}.tir button{margin:4px 0 4px 4px}
+.fic{padding:14px 20px 20px}.fic h2{font-size:18px}.fic p{margin:0 0 14px}
+.dt{margin:10px 0 16px}.dt>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.dt b{font-weight:600;text-align:right}
+@media (max-width:700px){
+  .pad:has(.ff.abierta) .fbar,.pad:has(.ff.abierta) .chipsb{display:none}
+  .fbu{flex:1 1 calc(100% - 130px);min-width:0;max-width:none}.fbar:has(.fbu)>.btn{flex:0 0 auto}.fbar .fsel{flex:1 1 40%;flex-direction:column;align-items:stretch;gap:3px;min-width:0}.fbar .fsel select{width:100%}
+  .ff{grid-template-columns:minmax(0,1fr)}.ff .ffi,.ff.abierta .fl{display:none}.ff.abierta .ffi{display:block;position:static}
+  .mts{grid-template-columns:1fr 1fr}.mt.on:not(.act) .mf{outline:0}.ffi .back{display:block;padding:6px 16px}
 }
 /* Reportes */
 .rep.box{padding:28px 32px;color:var(--ink)}
