@@ -68,6 +68,7 @@ var CFG0 = {
 };
 var OBJ0 = ['Revisar la exhibición de las marcas', 'Verificar stock y quiebres', 'Registrar precios en tienda', 'Ofrecer y registrar la venta'];
 CFG0.clientes.forEach(function (c) { OBJ0.forEach(function (n) { CFG0.objetivos.push({ n: n, cliente: c, excepto: [] }); }); });
+CFG0.metas = { 'Cuenta Alfa': { cob: 85, pv: 45, expo: 80, monto: 450 } };
 var TIPOS = ['Sí/No', 'Número', 'Texto corto', 'Elegir una opción', 'Foto'];
 function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objetivos : S.cfg.extras); }
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
@@ -78,14 +79,14 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b37';
+var VERSION = '26-dic b38';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 function copia(o) { return JSON.parse(JSON.stringify(o)); }
 function seed() { return { cola: [], colaA: [], user: null, started: false, startedAt: null, hechas: [], just: {}, ausente: null, geo: {}, cfg: copia(CFG0), visitas: [], ult: {} }; }
 function load() {
-  try { var r = localStorage.getItem(KEY); if (r) { r = r.replace(/Cliente (Alfa|Beta)/g, 'Cuenta $1'); var o = JSON.parse(r); o.cfg = o.cfg || copia(CFG0); o.cfg.extras = o.cfg.extras || []; o.cfg.clientes = o.cfg.clientes || ['Cuenta Alfa', 'Cuenta Beta']; o.cfg.marcas.forEach(function (m) { if (!m.cliente) m.cliente = m.n === 'Marca C' ? 'Cuenta Beta' : 'Cuenta Alfa'; }); o.cfg.extras.forEach(function (x) { if (!x.cliente) x.cliente = o.cfg.clientes[0]; }); if (o.cfg.objetivos.some(function (m) { return !m.cliente; })) { var oo = o.cfg.objetivos; o.cfg.objetivos = []; o.cfg.clientes.forEach(function (c) { oo.forEach(function (m) { o.cfg.objetivos.push({ n: m.n, cliente: c, excepto: (m.excepto || []).slice() }); }); }); } o.geo = o.geo || {}; if (!o.cfg.d) { o.cfg.d = 1; if (!o.cfg.marcas.some(function (m) { return m.n === 'Marca D'; })) o.cfg.marcas.push({ n: 'Marca D', cliente: 'Cuenta Beta', excepto: [] }); } o.visitas = o.visitas || []; o.ult = o.ult || {}; return o; } } catch (e) {}
+  try { var r = localStorage.getItem(KEY); if (r) { r = r.replace(/Cliente (Alfa|Beta)/g, 'Cuenta $1'); var o = JSON.parse(r); o.cfg = o.cfg || copia(CFG0); o.cfg.extras = o.cfg.extras || []; o.cfg.metas = o.cfg.metas || copia(CFG0.metas); o.cfg.clientes = o.cfg.clientes || ['Cuenta Alfa', 'Cuenta Beta']; o.cfg.marcas.forEach(function (m) { if (!m.cliente) m.cliente = m.n === 'Marca C' ? 'Cuenta Beta' : 'Cuenta Alfa'; }); o.cfg.extras.forEach(function (x) { if (!x.cliente) x.cliente = o.cfg.clientes[0]; }); if (o.cfg.objetivos.some(function (m) { return !m.cliente; })) { var oo = o.cfg.objetivos; o.cfg.objetivos = []; o.cfg.clientes.forEach(function (c) { oo.forEach(function (m) { o.cfg.objetivos.push({ n: m.n, cliente: c, excepto: (m.excepto || []).slice() }); }); }); } o.geo = o.geo || {}; if (!o.cfg.d) { o.cfg.d = 1; if (!o.cfg.marcas.some(function (m) { return m.n === 'Marca D'; })) o.cfg.marcas.push({ n: 'Marca D', cliente: 'Cuenta Beta', excepto: [] }); } o.visitas = o.visitas || []; o.ult = o.ult || {}; return o; } } catch (e) {}
   return seed();
 }
 var S = load();
@@ -659,18 +660,22 @@ function imprimirReporte() {
 }
 
 /* ---------- Piezas comunes de los reportes ---------- */
-var EST = { ok: 'Bien', wa: 'Atención', ma: 'Crítico', cu: 'En curso' };
-function estadoAlto(p, bien, medio) { return p === null ? '' : p >= bien ? 'ok' : p >= medio ? 'wa' : 'ma'; }
-function estadoBajo(n, de, medio) { var p = pct(n, de); return p === null ? '' : n === 0 ? 'ok' : p <= medio ? 'wa' : 'ma'; }
-function estCob(p, enCurso) { return enCurso ? 'cu' : estadoAlto(p, 90, 70); }
+var EST = { ok: 'Bien', wa: 'Atención', ma: 'Crítico', cu: 'En curso', pa: 'Atender' };
+/* El color sale de la meta que pone cada cuenta; sin meta no hay color */
+var METAS = [['cob', 'Cobertura', '% de la ruta visitada', 100], ['pv', 'Visitas con venta', '% de las visitas', 100], ['expo', 'Exhibición correcta', '% de las tiendas revisadas', 100], ['monto', 'Monto vendido al día', 'S/ entre todo el equipo', 0]];
+function metasDe(c) { return ((S.cfg || {}).metas || {})[c] || {}; }
+function cuentaRep() { return cliSel() || (S.cfg.clientes.length === 1 ? S.cfg.clientes[0] : ''); }
+function estMeta(v, meta) { return !meta || v === null ? '' : v >= meta ? 'ok' : v >= meta * 0.8 ? 'wa' : 'ma'; }
+/* Con el día en curso, no llegar todavía a la meta no es una alerta */
+function estCurso(v, meta, enCurso) { var e = estMeta(v, meta); return enCurso && e !== 'ok' ? 'cu' : e; }
 function pastilla(e) { return e ? '<span class="est ' + e + '">' + EST[e] + '</span>' : ''; }
-function soles(n) { return 'S/ ' + Number(n).toLocaleString('es-PE', { maximumFractionDigits: 0 }); }
+function soles(n) { return 'S/\u00a0' + Number(n).toLocaleString('es-PE', { maximumFractionDigits: 0 }); }
 function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
 function diaCorto(d) { return new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric' }).replace('.', '').replace(',', ''); }
 function logoCuenta(c) { var l = c ? (((S.cfg.cuentas || {})[c] || {}).logo || '') : ''; return /^data:image\/(png|jpeg);base64,/.test(l) ? l : ''; }
-function barrasRep(filas, max, titulo) {
+function barrasRep(filas, max, titulo, meta) {
   return '<div class="rbars" role="img" aria-label="' + esc(titulo + ': ' + filas.map(function (f) { return f.n + ' ' + f.txt; }).join(', ')) + '">' + filas.map(function (f) {
-    return '<div class="rbar" title="' + esc(f.n + ': ' + (f.tip || f.txt)) + '"><span class="rn">' + esc(f.n) + '</span><span class="rt"><i class="' + (f.e || 'cu') + '" style="width:' + (max ? Math.min(100, f.v * 100 / max) : 0) + '%"></i></span><b>' + esc(f.txt) + '</b></div>';
+    return '<div class="rbar" title="' + esc(f.n + ': ' + (f.tip || f.txt)) + '"><span class="rn">' + esc(f.n) + '</span><span class="rt"><i class="' + (f.e || 'cu') + '" style="width:' + (max ? Math.min(100, f.v * 100 / max) : 0) + '%"></i>' + (meta ? '<u style="left:' + meta + '%"></u>' : '') + '</span><b>' + esc(f.txt) + '</b></div>';
   }).join('') + '</div>';
 }
 function cabeceraRep(titulo, sub) {
@@ -678,19 +683,20 @@ function cabeceraRep(titulo, sub) {
   return '<div class="rep-h"><div class="rep-m">' + LOGO_SVG + '<b>Ruta<span>check</span></b></div><div class="rep-c">' + (l ? '<img src="' + esc(l) + '" alt="' + esc(c) + '">' : '<b>' + esc(c || 'Todas las cuentas') + '</b>') + '</div></div>' +
     '<div class="rep-t"><h2>' + esc(titulo) + '</h2><span>' + esc(sub) + (l ? ' · ' + esc(c) : '') + '</span></div>';
 }
-function conclusionCierre(D, enCurso) {
+function conclusionCierre(D, enCurso, M) {
   var T = D.T, a = [];
-  var t = (enCurso ? 'Va cubierto el ' : 'Se cubrió el ') + T.cob + '% de la ruta, ' + (T.q ? 'con ' + plural(T.q, 'tienda con quiebre', 'tiendas con quiebre') + ' por atender.' : 'sin quiebres registrados.');
+  var t = (enCurso ? 'Va cubierto el ' : 'Se cubrió el ') + T.cob + '% de la ruta' + (M.cob ? ' (meta ' + M.cob + '%)' : '') + ', ' + (T.q ? 'con ' + plural(T.q, 'tienda con quiebre', 'tiendas con quiebre') + ' por atender.' : 'sin quiebres registrados.');
   if (T.no) a.push(plural(T.no, 'tienda no se pudo visitar', 'tiendas no se pudieron visitar') + '.');
   if (T.pend) a.push((enCurso ? (T.pend === 1 ? 'Falta ' : 'Faltan ') + plural(T.pend, 'tienda', 'tiendas') + ' por visitar' : plural(T.pend, 'tienda quedó', 'tiendas quedaron') + ' sin registro') + '.');
   var peor = D.filas.filter(function (r) { return r.plan; }).sort(function (x, y) { return x.at / x.plan - y.at / y.plan; })[0];
-  if (!enCurso && D.filas.length > 1 && peor && pct(peor.at, peor.plan) < 90) a.push('La cobertura más baja es la de ' + peor.n + ' (' + pct(peor.at, peor.plan) + '%).');
+  if (!enCurso && D.filas.length > 1 && peor && pct(peor.at, peor.plan) < (M.cob || 100)) a.push('La cobertura más baja es la de ' + peor.n + ' (' + pct(peor.at, peor.plan) + '%).');
   var mq = D.marcas.slice().sort(function (x, y) { return y.q - x.q; });
   if (mq.length > 1 && mq[0].q && mq[0].q > mq[1].q) a.push(mq[0].n + ' es la marca con más quiebres (' + mq[0].q + ').');
   return '<div class="rep-r"><p>' + esc(t) + '</p>' + (a.length ? '<span>' + esc(a.join(' ')) + '</span>' : '') + '</div>';
 }
 function repCierre(dia) {
-  var D = datosCierre(dia), T = D.T, enCurso = dia === hoy() && T.pend > 0;
+  var D = datosCierre(dia), T = D.T, enCurso = dia === hoy() && T.pend > 0, M = metasDe(cuentaRep());
+  var conM = function (t, k) { return t + (M[k] ? ' · meta\u00a0' + (k === 'monto' ? soles(M[k]) : M[k] + '%') : ''); };
   var largo = new Date(dia + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   var cab = cabeceraRep('Cierre del día', largo.charAt(0).toUpperCase() + largo.slice(1) + (dia === hoy() ? ', corte ' + hhmm(Date.now()) : ''));
   if (!D.n) return cab + '<div class="empty"><b>No hay visitas registradas este día.</b>Elige otro día arriba.</div>';
@@ -705,30 +711,35 @@ function repCierre(dia) {
   };
   var P = function (x) { return x + '%'; }, N = String;
   var kp = [
-    ['Cobertura', P(T.cob || 0), T.at + ' de ' + T.plan + ' tiendas', estCob(T.cob, enCurso), cmp('cob', P, true, ' pts')],
-    ['Con venta', T.pv === null ? '—' : P(T.pv), T.cv + ' de ' + T.at + ' visitas', estadoAlto(T.pv, 60, 40), cmp('pv', P, true, ' pts')],
-    ['Monto vendido', soles(T.monto), T.cv && !T.monto ? 'sin montos registrados' : plural(T.unid, 'unidad', 'unidades'), '', cmp('monto', soles, true)],
-    ['Con quiebre', N(T.q), 'de ' + T.at + ' tiendas visitadas', estadoBajo(T.q, T.at, 10), cmp('q', N, false)],
-    ['No visitados', N(T.no), 'con motivo registrado', estadoBajo(T.no, T.plan, 5), cmp('no', N, false)],
-    ['Fuera de rango', N(T.fu), 'check-ins lejos del punto', estadoBajo(T.fu, T.at, 10), cmp('fu', N, false)]
+    ['Cobertura', P(T.cob || 0), conM(T.at + ' de ' + T.plan + ' tiendas', 'cob'), estCurso(T.cob, M.cob, enCurso), cmp('cob', P, true, ' pts')],
+    ['Con venta', T.pv === null ? '—' : P(T.pv), conM(T.cv + ' de ' + T.at + ' visitas', 'pv'), estMeta(T.pv, M.pv), cmp('pv', P, true, ' pts')],
+    ['Monto vendido', soles(T.monto), conM(T.cv && !T.monto ? 'sin montos registrados' : plural(T.unid, 'unidad', 'unidades'), 'monto'), estCurso(T.monto, M.monto, enCurso), cmp('monto', soles, true)],
+    ['Con quiebre', N(T.q), 'de ' + T.at + ' tiendas visitadas', T.q ? 'pa' : '', cmp('q', N, false)],
+    ['No visitados', N(T.no), 'con motivo registrado', T.no ? 'pa' : '', cmp('no', N, false)],
+    ['Fuera de rango', N(T.fu), 'check-ins lejos del punto', T.fu ? 'pa' : '', cmp('fu', N, false)]
   ].map(function (k) { return '<div class="rk"><div class="rk-l"><span>' + k[0] + '</span>' + pastilla(k[3]) + '</div><div class="rk-v">' + k[1] + '</div><span class="note">' + k[2] + '</span><div class="rk-d">' + (k[4] || '&nbsp;') + '</div></div>'; }).join('');
-  var bv = D.filas.slice().sort(function (x, y) { return (y.plan ? y.at / y.plan : 0) - (x.plan ? x.at / x.plan : 0); }).map(function (r) { var p = pct(r.at, r.plan) || 0; return { n: r.n, v: p, txt: p + '%', tip: r.at + ' de ' + r.plan + ' tiendas', e: estCob(p, enCurso && r.pend > 0) }; });
+  var bv = D.filas.slice().sort(function (x, y) { return (y.plan ? y.at / y.plan : 0) - (x.plan ? x.at / x.plan : 0); }).map(function (r) { var p = pct(r.at, r.plan) || 0; return { n: r.n, v: p, txt: p + '%', tip: r.at + ' de ' + r.plan + ' tiendas', e: estCurso(p, metasDe(cliV(r.n)).cob, enCurso && r.pend > 0) }; });
   var nk = Object.keys(D.nventa).sort(function (a, b) { return D.nventa[b] - D.nventa[a]; }), top = nk.slice(0, 6), resto = nk.slice(6).reduce(function (s, m) { return s + D.nventa[m]; }, 0);
   var bm = top.map(function (m) { return { n: m, v: D.nventa[m], txt: N(D.nventa[m]) }; }); if (resto) bm.push({ n: 'Otros', v: resto, txt: N(resto) });
   var mx = bm.reduce(function (s, b) { return Math.max(s, b.v); }, 0);
   var tv = D.filas.map(function (r) { return '<tr><td><b>' + esc(r.n) + '</b></td><td class="n">' + r.at + ' de ' + r.plan + '</td><td class="n">' + r.cv + '</td><td class="n">' + (r.monto ? soles(r.monto) : '—') + '</td><td class="n">' + r.q + '</td><td class="n">' + r.no + '</td><td class="n rx">' + (r.dur ? r.dur + ' min' : '—') + '</td></tr>'; }).join('');
   var tm = D.marcas.map(function (m) {
     var pe = pct(m.e, m.c), s = m.pr.reduce(function (t, x) { return t + x; }, 0), mn = Math.min.apply(null, m.pr), mxp = Math.max.apply(null, m.pr);
-    return '<tr><td><b>' + esc(m.n) + '</b></td><td class="n">' + m.c + '</td><td class="n">' + (m.c ? '<i class="pt ' + estadoAlto(pe, 80, 60) + '"></i>' + pe + '%' : '—') + '</td><td class="n">' + (m.c ? '<i class="pt ' + estadoBajo(m.q, m.c, 10) + '"></i>' + m.q : '—') + '</td><td class="n">' + (m.pr.length ? 'S/ ' + (s / m.pr.length).toFixed(2) : '—') + '</td><td class="n rx">' + (m.pr.length ? mn.toFixed(2) + ' a ' + mxp.toFixed(2) : '—') + '</td></tr>';
+    return '<tr><td><b>' + esc(m.n) + '</b></td><td class="n">' + m.c + '</td><td class="n">' + (m.c ? '<i class="pt ' + estMeta(pe, metasDe(cliDe(m.n)).expo) + '"></i>' + pe + '%' : '—') + '</td><td class="n">' + (m.c ? m.q + ' de ' + m.c : '—') + '</td><td class="n">' + (m.pr.length ? 'S/ ' + (s / m.pr.length).toFixed(2) : '—') + '</td><td class="n rx">' + (m.pr.length ? mn.toFixed(2) + ' a ' + mxp.toFixed(2) : '—') + '</td></tr>';
   }).join('');
   var tp = D.pend.slice(0, 10).map(function (r) { return '<tr><td><span class="est ' + (r.o === 2 ? 'wa' : 'ma') + '">' + r.tipo + '</span></td><td><b>' + esc(r.tienda) + '</b><br><span class="note">' + esc(r.det) + '</span></td><td>' + esc(r.vend) + '</td><td class="n rx">' + r.hora + '</td></tr>'; }).join('');
-  return cab + conclusionCierre(D, enCurso) + '<div class="rks">' + kp + '</div>' +
-    '<div class="r2"><section><h3>Avance por vendedor</h3><p class="note">Tiendas visitadas sobre su ruta del día</p>' + barrasRep(bv, 100, 'Avance por vendedor') + '</section>' +
+  return cab + conclusionCierre(D, enCurso, M) + '<div class="rks">' + kp + '</div>' +
+    '<div class="r2"><section><h3>Avance por vendedor</h3><p class="note">Tiendas visitadas sobre su ruta del día' + (M.cob ? '. La línea marca la meta de ' + M.cob + '%' : '') + '</p>' + barrasRep(bv, 100, 'Avance por vendedor', M.cob) + '</section>' +
     '<section><h3>Motivos de no venta</h3><p class="note">' + (D.sinVenta ? plural(D.sinVenta, 'visita', 'visitas') + ' sin venta. Una visita puede tener varios motivos' : 'Todas las visitas terminaron en venta') + '</p>' + barrasRep(bm, mx, 'Motivos de no venta') + '</section></div>' +
     (D.marcas.length ? '<section><h3>Marcas en tienda</h3><table class="rtab"><thead><tr><th>Marca</th><th class="n">Tiendas</th><th class="n">Exhibición</th><th class="n">Quiebres</th><th class="n">Precio prom.</th><th class="n rx">Mín. a máx.</th></tr></thead><tbody>' + tm + '</tbody></table></section>' : '') +
     '<section><h3>Por atender</h3>' + (tp ? '<table class="rtab"><thead><tr><th>Tipo</th><th>Tienda</th><th>Vendedor</th><th class="n rx">Hora</th></tr></thead><tbody>' + tp + '</tbody></table>' + (D.pend.length > 10 ? '<p class="note">Y ' + (D.pend.length - 10) + ' más. La lista completa está en el Excel.</p>' : '') : '<p class="note">Nada pendiente: sin quiebres, sin tiendas no visitadas y todos los check-ins en rango.</p>') + '</section>' +
     '<section><h3>Detalle por vendedor</h3><table class="rtab"><thead><tr><th>Vendedor</th><th class="n">Visitas</th><th class="n">Ventas</th><th class="n">Monto</th><th class="n">Quiebres</th><th class="n">No visit.</th><th class="n rx">En tienda</th></tr></thead><tbody>' + tv + '</tbody></table></section>' +
-    '<p class="rep-f">Bien: cobertura desde 90%, ventas desde 60%, exhibición desde 80%. Crítico: cobertura bajo 70%, ventas bajo 40%, exhibición bajo 60%, quiebres o fuera de rango en más del 10% de las visitas, no visitados en más del 5% de la ruta.<br>Generado con Rutacheck el ' + new Date().toLocaleDateString('es-PE') + ' a las ' + hhmm(Date.now()).replace(/\.$/, '') + '.</p>';
+    '<p class="rep-f">' + pieMetas(M) + '<br>Generado con Rutacheck el ' + new Date().toLocaleDateString('es-PE') + ' a las ' + hhmm(Date.now()).replace(/\.$/, '') + '.</p>';
+}
+function pieMetas(M) {
+  if (!cuentaRep()) return 'Los colores usan la meta de cada cuenta. Para ver las metas y los colores del total, entra a una cuenta.';
+  var p = METAS.filter(function (m) { return M[m[0]]; }).map(function (m) { return m[1].toLowerCase() + ' ' + (m[3] ? M[m[0]] + '%' : soles(M[m[0]])); });
+  return p.length ? 'Metas de ' + esc(cuentaRep()) + ': ' + p.join(', ') + '. Bien: llega a la meta. Atención: alcanza al menos el 80% de la meta. Crítico: menos que eso.' : 'Esta cuenta aún no tiene metas, por eso las cifras solo se comparan con el día anterior.';
 }
 function panelReportes() {
   var dia = diaCierre(), c = cliSel(), l = logoCuenta(c);
@@ -882,9 +893,29 @@ function ventaBox() {
   }).join('') + '</div>';
 }
 
+function metasBox() {
+  var cs = cliSel() ? [cliSel()] : S.cfg.clientes;
+  return '<div class="box"><span class="lbl">Metas para los reportes</span><span class="note" style="display:block;margin-bottom:6px">Todas son opcionales. Con meta, el reporte marca la cifra como Bien, Atención o Crítico. Sin meta, solo la compara con el día anterior.</span>' + cs.map(function (c) {
+    var i = S.cfg.clientes.indexOf(c), m = metasDe(c);
+    return (cs.length > 1 ? '<div class="note" style="margin-top:14px"><b>' + esc(c) + '</b></div>' : '') + METAS.map(function (x, k) {
+      return '<label class="q-row' + (k ? '' : ' first') + '" for="mt_' + i + '_' + x[0] + '"><span>' + x[1] + '<br><span class="note">' + x[2] + '</span></span><input class="pr" id="mt_' + i + '_' + x[0] + '" type="number" inputmode="numeric" min="1"' + (x[3] ? ' max="' + x[3] + '"' : '') + ' placeholder="Sin meta" value="' + esc(m[x[0]] || '') + '"></label>';
+    }).join('') + '<button class="btn g" style="width:auto;padding:0 14px;margin-top:6px" data-act="metasave" data-c="' + esc(c) + '">Guardar metas</button>';
+  }).join('') + '</div>';
+}
+function guardarMetas(c) {
+  var i = S.cfg.clientes.indexOf(c), o = {}, mal = '';
+  METAS.forEach(function (x) {
+    var e = document.getElementById('mt_' + i + '_' + x[0]), t = e.value.trim(), n = Number(t);
+    if (!t && !(e.validity && e.validity.badInput)) return;
+    if (!t || !(n > 0) || (x[3] && n > x[3])) mal = mal || x[1] + ': escribe un número ' + (x[3] ? 'del 1 al 100' : 'mayor que 0'); else o[x[0]] = Math.round(n) || 1;
+  });
+  if (mal) { toast(mal); return; }
+  var listo = function () { S.cfg.metas = S.cfg.metas || {}; S.cfg.metas[c] = o; save(); render(); toast('Metas guardadas'); };
+  if (CLOUD) Nube.metasSet(c, o).then(listo, function (e) { toast(e.message); }); else listo();
+}
 function panelForm() {
   var cats = uniq(S.cfg.marcas.map(function (m) { return m.cat; }).filter(Boolean));
-  return objBox() + ventaBox() + '<div class="box"><span class="lbl">Marcas de ' + esc(cliSel() || 'todas las cuentas') + ' (por categoría)</span>' + cfgLista('m', S.cfg.marcas) +
+  return objBox() + metasBox() + ventaBox() + '<div class="box"><span class="lbl">Marcas de ' + esc(cliSel() || 'todas las cuentas') + ' (por categoría)</span>' + cfgLista('m', S.cfg.marcas) +
     '<datalist id="cats">' + cats.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>' +
     '<div class="q-row"><input id="nmcat" class="txt" list="cats" style="width:34%" placeholder="Categoría"><input id="nm" class="txt" style="width:34%" placeholder="Marca"><button class="btn g" style="width:auto;padding:0 14px" data-act="addmarca">Agregar</button></div></div>' +
     '<div class="box"><span class="lbl">Datos adicionales de ' + esc(cliSel() || 'todas las cuentas') + ' (los completa el mercaderista)</span>' + cfgLista('x', S.cfg.extras) +
@@ -1078,6 +1109,7 @@ document.addEventListener('click', function (e) {
     it2.n = nn; ui.ed = null; save(); toast('Cambios guardados');
   }
   else if (a === 'rpdf') { imprimirReporte(); return; }
+  else if (a === 'metasave') { guardarMetas(b.dataset.c); return; }
   else if (a === 'logodel') { ponerLogo(cliSel(), ''); return; }
   else if (a === 'rxls') { excelCierre(); return; }
   else if (a === 'dhab' || a === 'dperm' || a === 'dadd') {
