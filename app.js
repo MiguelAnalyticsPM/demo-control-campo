@@ -79,7 +79,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b41';
+var VERSION = '26-dic b42';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -662,7 +662,7 @@ function imprimirReporte() {
 /* ---------- Piezas comunes de los reportes ---------- */
 var EST = { ok: 'Bien', wa: 'Atención', ma: 'Crítico', cu: 'En curso', pa: 'Atender' };
 /* El color sale de la meta que pone cada cuenta; sin meta no hay color */
-var METAS = [['cob', 'Cobertura', '% de la ruta visitada', 100], ['pv', 'Visitas con venta', '% de las visitas', 100], ['expo', 'Exhibición correcta', '% de las tiendas revisadas', 100], ['monto', 'Monto vendido al día', 'S/ entre todo el equipo', 0]];
+var METAS = [['cob', 'Cobertura', 'de la ruta', 100], ['pv', 'Visitas con venta', 'de las visitas', 100], ['expo', 'Exhibición correcta', 'de las tiendas revisadas', 100], ['monto', 'Monto vendido', 'al día, todo el equipo', 0]];
 function metasDe(c) { return ((S.cfg || {}).metas || {})[c] || {}; }
 function cuentaRep() { return cliSel() || (S.cfg.clientes.length === 1 ? S.cfg.clientes[0] : ''); }
 function estMeta(v, meta) { return !meta || v === null ? '' : v >= meta ? 'ok' : v >= meta * 0.8 ? 'wa' : 'ma'; }
@@ -841,39 +841,37 @@ function cfgLista(t, lista) {
 
 function objBox() {
   var cs = cliSel() ? [cliSel()] : S.cfg.clientes;
-  return '<div class="box"><span class="lbl">Objetivos de la visita</span>' + cs.map(function (c) {
+  return cs.map(function (c) {
     var ci = S.cfg.clientes.indexOf(c), obs = S.cfg.objetivos.filter(function (x) { return x.cliente === c; });
     var ex = obs.filter(function (x) { return (x.excepto || []).length; }).length;
     return (cs.length > 1 ? '<div class="note" style="margin-top:8px"><b>' + esc(c) + '</b></div>' : '') +
-      '<textarea id="objtxt_' + ci + '" class="txt" rows="' + Math.max(3, obs.length + 1) + '" style="height:auto;padding:10px;text-transform:none;letter-spacing:0;font-weight:400" placeholder="Un objetivo por línea">' + esc(obs.map(function (x) { return x.n; }).join('\n')) + '</textarea>' +
-      '<span class="note" style="display:block;margin:6px 0">Un objetivo por línea. El vendedor los ve al abrir la tienda.' + (ex ? ' ' + ex + ' con excepciones por punto.' : '') + '</span>' +
-      '<div class="row"><button class="btn g" style="width:auto;padding:0 14px" data-act="objsave" data-c="' + esc(c) + '">Guardar objetivos</button><button class="out" data-act="objex" data-c="' + esc(c) + '">Excepciones por punto</button></div>' +
+      '<textarea id="objtxt_' + ci + '" class="txt" rows="' + Math.max(3, obs.length + 1) + '" placeholder="Un objetivo por línea">' + esc(obs.map(function (x) { return x.n; }).join('\n')) + '</textarea>' +
+      '<div class="fsv"><button class="btn" data-act="objsave" data-c="' + esc(c) + '">Guardar</button><button class="out" data-act="objex" data-c="' + esc(c) + '">Excepciones por punto' + (ex ? ' (' + ex + ')' : '') + '</button></div>' +
       (ui.objOpen === c ? '<div style="margin-top:8px">' + cfgLista('o', S.cfg.objetivos) + '</div>' : '');
-  }).join('') + '</div>';
+  }).join('');
 }
 
 function ventaBox() {
   var cs = cliSel() ? [cliSel()] : S.cfg.clientes;
-  return '<div class="box"><span class="lbl">Venta y fotos: lo que se pide al vendedor</span>' + cs.map(function (c) {
+  return cs.map(function (c) {
     var ci = S.cfg.clientes.indexOf(c), v = vcfg(c);
     return (cs.length > 1 ? '<div class="note" style="margin-top:8px"><b>' + esc(c) + '</b></div>' : '') +
-      '<span class="note" style="display:block;margin:6px 0">Motivos de no venta (uno por línea). "Otro motivo" siempre se agrega solo.</span>' +
-      '<textarea id="vtxt_' + ci + '" class="txt" rows="' + Math.max(4, v.motivos.length + 1) + '" style="height:auto;padding:10px;text-transform:none;letter-spacing:0;font-weight:400">' + esc(v.motivos.join('\n')) + '</textarea>' +
-      '<label class="note" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="vmon_' + ci + '"' + (v.monto ? ' checked' : '') + '> Pedir monto vendido (S/)</label>' +
-      '<label class="note" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="vuni_' + ci + '"' + (v.unid ? ' checked' : '') + '> Pedir unidades vendidas</label>' +
-      '<label class="note" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="vfot_' + ci + '"' + (v.fotos ? ' checked' : '') + '> Los vendedores toman fotos de la visita</label>' +
-      '<button class="btn g" style="width:auto;padding:0 14px" data-act="ventasave" data-c="' + esc(c) + '">Guardar venta</button>';
-  }).join('') + '</div>';
+      [['vmon_', v.monto, 'Pedir monto vendido (S/)'], ['vuni_', v.unid, 'Pedir unidades vendidas'], ['vfot_', v.fotos, 'Pedir fotos de la visita']].map(function (x) { return '<label class="sw"><span>' + x[2] + '</span><input type="checkbox" id="' + x[0] + ci + '"' + (x[1] ? ' checked' : '') + '></label>'; }).join('') +
+      '<label for="vtxt_' + ci + '" style="display:block;margin:20px 0 8px"><b style="font-weight:600">Motivos de no venta</b><br><span class="note">Uno por línea. "Otro motivo" se agrega solo.</span></label>' +
+      '<textarea id="vtxt_' + ci + '" class="txt" rows="' + Math.max(4, v.motivos.length + 1) + '">' + esc(v.motivos.join('\n')) + '</textarea>' +
+      '<div class="fsv"><button class="btn" data-act="ventasave" data-c="' + esc(c) + '">Guardar</button></div>';
+  }).join('');
 }
 
 function metasBox() {
   var cs = cliSel() ? [cliSel()] : S.cfg.clientes;
-  return '<div class="box"><span class="lbl">Metas para los reportes</span><span class="note" style="display:block;margin-bottom:6px">Todas son opcionales. En el reporte, Bien es llegar a la meta, Atención es quedar cerca (desde el 80% de ella) y Crítico es menos que eso. Sin meta, la cifra va sin color.</span>' + cs.map(function (c) {
+  return cs.map(function (c) {
     var i = S.cfg.clientes.indexOf(c), m = metasDe(c);
-    return (cs.length > 1 ? '<div class="note" style="margin-top:14px"><b>' + esc(c) + '</b></div>' : '') + METAS.map(function (x, k) {
-      return '<label class="q-row' + (k ? '' : ' first') + '" for="mt_' + i + '_' + x[0] + '"><span>' + x[1] + '<br><span class="note">' + x[2] + '</span></span><input class="pr" id="mt_' + i + '_' + x[0] + '" type="number" inputmode="numeric" min="1"' + (x[3] ? ' max="' + x[3] + '"' : '') + ' placeholder="Sin meta" value="' + esc(m[x[0]] || '') + '"></label>';
-    }).join('') + '<button class="btn g" style="width:auto;padding:0 14px;margin-top:6px" data-act="metasave" data-c="' + esc(c) + '">Guardar metas</button>';
-  }).join('') + '</div>';
+    return (cs.length > 1 ? '<div class="note" style="margin:14px 0 8px"><b>' + esc(c) + '</b></div>' : '') + '<div class="mg">' + METAS.map(function (x) {
+      var id = 'mt_' + i + '_' + x[0];
+      return '<label class="mc" for="' + id + '"><b>' + x[1] + '</b><span class="note">' + x[2] + '</span><span class="mi">' + (x[3] ? '' : '<i>S/</i>') + '<input id="' + id + '" type="number" inputmode="numeric" min="1"' + (x[3] ? ' max="' + x[3] + '"' : '') + ' placeholder="—" value="' + esc(m[x[0]] || '') + '">' + (x[3] ? '<i>%</i>' : '') + '</span></label>';
+    }).join('') + '</div><div class="fsv"><button class="btn" data-act="metasave" data-c="' + esc(c) + '">Guardar</button></div>';
+  }).join('') + '<div class="lg"><span>' + pastilla('ok') + ' llega a la meta</span><span>' + pastilla('wa') + ' desde el 80% de la meta</span><span>' + pastilla('ma') + ' menos que eso</span></div>';
 }
 function guardarMetas(c) {
   var i = S.cfg.clientes.indexOf(c), o = {}, mal = '';
@@ -887,20 +885,50 @@ function guardarMetas(c) {
   if (CLOUD) Nube.metasSet(c, o).then(listo, function (e) { toast(e.message); }); else listo();
 }
 function panelForm() {
+  var mias = function (l) { return l.filter(function (x) { return !cliSel() || x.cliente === cliSel(); }).length; };
+  var nm = (cliSel() ? [cliSel()] : S.cfg.clientes).reduce(function (t, c) { return t + METAS.filter(function (x) { return metasDe(c)[x[0]]; }).length; }, 0);
+  var no = mias(S.cfg.objetivos), nk = mias(S.cfg.marcas), nx = mias(S.cfg.extras);
+  var SEC = [
+    ['obj', 'Objetivos', no ? plural(no, 'objetivo', 'objetivos') : 'Sin objetivos', 'Lo que el vendedor ve al abrir la tienda. Uno por línea.', 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2'],
+    ['metas', 'Metas', nm ? plural(nm, 'meta puesta', 'metas puestas') : 'Sin metas', 'Opcionales. Dan el color a tus reportes.', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
+    ['venta', 'Venta y fotos', cliSel() ? plural(vcfg(cliSel()).motivos.length, 'motivo', 'motivos') + ' de no venta' : 'Por cuenta', 'Lo que se le pide al vendedor en cada visita.', 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
+    ['marcas', 'Marcas', nk ? plural(nk, 'marca', 'marcas') : 'Sin marcas', 'Las que se revisan en cada tienda.', 'M4 12V4h8l8 8-8 8zM8 8h.01'],
+    ['datos', 'Datos adicionales', nx ? plural(nx, 'dato', 'datos') : 'Ninguno todavía', 'Algo propio de tu cuenta, por ejemplo material POP o frentes en góndola.', 'M12 5v14M5 12h14']
+  ];
+  var act = SEC.filter(function (x) { return x[0] === ui.fsec; })[0] || SEC[0];
+  return '<div class="fm' + (ui.fsec ? ' abierta' : '') + '"><nav class="sm" aria-label="Secciones de Formularios">' + SEC.map(function (x) {
+    return '<button class="si' + (x === act ? ' on' : '') + '" data-fsec="' + x[0] + '"' + (x === act ? ' aria-current="true"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + x[4] + '"/></svg><span><b>' + x[1] + '</b><span class="note">' + x[2] + '</span></span><i aria-hidden="true">›</i></button>';
+  }).join('') + '</nav><div class="box fp"><button class="back" data-fsec="">‹ Formularios</button><h2>' + act[1] + '</h2><p class="note">' + act[3] + '</p>' + secForm(act[0]) + '</div></div>';
+}
+function secForm(k) {
+  if (k === 'obj') return objBox();
+  if (k === 'metas') return metasBox();
+  if (k === 'venta') return ventaBox();
+  return k === 'marcas' ? marcasBox() : datosBox();
+}
+/* true si en la sección abierta hay algo escrito que todavía no se guardó */
+function sinGuardar() {
+  return Array.prototype.some.call(document.querySelectorAll('.fp textarea,.fp .mi input,.fp .sw input'), function (e) { return e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.value !== e.defaultValue; });
+}
+function salirSeccion() {
+  if (!sinGuardar() || ui.avisado) { ui.avisado = false; return true; }
+  ui.avisado = true; toast('Hay cambios sin guardar. Guarda, o toca otra vez para descartarlos.'); return false;
+}
+function marcasBox() {
   var cats = uniq(S.cfg.marcas.map(function (m) { return m.cat; }).filter(Boolean));
-  return objBox() + metasBox() + ventaBox() + '<div class="box"><span class="lbl">Marcas de ' + esc(cliSel() || 'todas las cuentas') + ' (por categoría)</span>' + cfgLista('m', S.cfg.marcas) +
+  return cfgLista('m', S.cfg.marcas) +
     '<datalist id="cats">' + cats.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>' +
-    '<div class="q-row"><input id="nmcat" class="txt" list="cats" style="width:34%" placeholder="Categoría"><input id="nm" class="txt" style="width:34%" placeholder="Marca"><button class="btn g" style="width:auto;padding:0 14px" data-act="addmarca">Agregar</button></div></div>' +
-    '<div class="box"><span class="lbl">Datos adicionales de ' + esc(cliSel() || 'todas las cuentas') + ' (los completa el mercaderista)</span>' + cfgLista('x', S.cfg.extras) +
-    (S.cfg.extras.length ? '' : '<span class="note" style="display:block;margin-bottom:8px">Aún no hay datos adicionales. Agrega lo que necesites, por ejemplo "Hay material POP" (Sí/No) o "Frentes en góndola" (Número).</span>') +
-    (ui.nxOpen ? '' : '<button class="btn g" data-act="nxabrir">+ Nuevo dato adicional</button>') + (ui.nxOpen ? '<div class="nx"><input id="xn" class="txt" placeholder="¿Qué quieres relevar?" value="' + esc(ui.nx.n) + '">' +
+    '<div class="nmk"><input id="nmcat" class="txt" list="cats" placeholder="Categoría" aria-label="Categoría"><input id="nm" class="txt" placeholder="Marca" aria-label="Marca"><button class="btn" data-act="addmarca">Agregar</button></div>';
+}
+function datosBox() {
+  return cfgLista('x', S.cfg.extras) +
+    (ui.nxOpen ? '' : '<div class="fsv"><button class="btn" data-act="nxabrir">Agregar dato</button></div>') + (ui.nxOpen ? '<div class="nx"><input id="xn" class="txt" placeholder="¿Qué quieres relevar?" value="' + esc(ui.nx.n) + '">' +
     '<div class="filters" style="margin:8px 0"><label class="fsel"><span>Tipo de dato</span><select data-nx="tipo">' + TIPOS.map(function (x) { return '<option' + (ui.nx.tipo === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>' +
     '<label class="fsel"><span>Se pregunta</span><select data-nx="alcance"><option value="marca"' + (ui.nx.alcance === 'marca' ? ' selected' : '') + '>Por cada marca</option><option value="visita"' + (ui.nx.alcance === 'visita' ? ' selected' : '') + '>Una vez por visita</option></select></label></div>' +
     '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-nx="obl"' + (ui.nx.obl ? ' checked' : '') + '> Obligatorio: el vendedor no puede registrar la salida sin completarlo</label>' +
     (ui.nx.tipo !== 'Foto' ? '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-nx="foto"' + (ui.nx.foto ? ' checked' : '') + '> Permitir adjuntar una foto (opcional)</label>' : '') +
     (ui.nx.tipo === 'Elegir una opción' ? '<input id="xo" class="txt" style="margin-bottom:8px" placeholder="Opciones separadas por coma, por ejemplo: Alta, Media, Baja" value="' + esc(ui.nx.ops) + '">' : '') +
-    '<button class="btn g" data-act="addx">Agregar dato adicional</button></div>' : '') + '</div>' +
-    '';
+    '<button class="btn" data-act="addx">Agregar dato</button></div>' : '');
 }
 
 function clienteView(u) {
@@ -969,8 +997,12 @@ document.addEventListener('click', function (e) {
   var t = e.target.closest('[data-tab]');
   if (t) { ui.tab = t.dataset.tab; render(); return; }
   var gt = e.target.closest('[data-gtab]');
-  if (gt) { ui.gtab = gt.dataset.gtab; ui.sel = null; render(); return; }
+  var fs = e.target.closest('[data-fsec]');
+  if ((gt || fs) && !salirSeccion()) return;
+  if (fs) { ui.fsec = fs.dataset.fsec; ui.ed = null; ui.exp = null; ui.nxOpen = false; render(); window.scrollTo(0, 0); return; }
+  if (gt) { ui.fsec = ''; ui.gtab = gt.dataset.gtab; ui.sel = null; render(); return; }
   var b = e.target.closest('[data-act]'); if (!b) return;
+  ui.avisado = false;
   var a = b.dataset.act, d = ui.draft;
   if (a === 'start') { S.started = true; S.startedAt = Date.now(); save(); toast('Jornada iniciada'); }
   else if (a === 'punto') {

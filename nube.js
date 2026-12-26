@@ -261,7 +261,7 @@ var Nube = (function () {
     } catch (e) { api.error = err(e); if (!primera) toast('No se pudo actualizar: ' + api.error); else throw e; }
     finally { api.refrescando = false; }
     var a = document.activeElement;
-    if (!primera && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render();
+    if (!primera && !sinGuardar() && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render();
   };
 
   /* ----- Guardar visitas (con cola) ----- */
