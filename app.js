@@ -68,7 +68,7 @@ var CFG0 = {
 };
 var OBJ0 = ['Revisar la exhibición de las marcas', 'Verificar stock y quiebres', 'Registrar precios en tienda', 'Ofrecer y registrar la venta'];
 CFG0.clientes.forEach(function (c) { OBJ0.forEach(function (n) { CFG0.objetivos.push({ n: n, cliente: c, excepto: [] }); }); });
-CFG0.metas = { 'Cuenta Alfa': { cob: 85, pv: 45, expo: 80, monto: 450 } };
+CFG0.metas = { 'Cuenta Alfa': { cob: 85, pv: 45, expo: 80, monto: 450, mes: 26000 } };
 var TIPOS = ['Sí/No', 'Número', 'Texto corto', 'Elegir una opción', 'Foto'];
 function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objetivos : S.cfg.extras); }
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
@@ -79,14 +79,14 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b47';
+var VERSION = '26-dic b48';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 function copia(o) { return JSON.parse(JSON.stringify(o)); }
 function seed() { return { cola: [], colaA: [], user: null, started: false, startedAt: null, hechas: [], just: {}, ausente: null, geo: {}, cfg: copia(CFG0), visitas: [], ult: {} }; }
 function load() {
-  try { var r = localStorage.getItem(KEY); if (r) { r = r.replace(/Cliente (Alfa|Beta)/g, 'Cuenta $1'); var o = JSON.parse(r); o.cfg = o.cfg || copia(CFG0); o.cfg.extras = o.cfg.extras || []; o.cfg.metas = o.cfg.metas || copia(CFG0.metas); o.cfg.clientes = o.cfg.clientes || ['Cuenta Alfa', 'Cuenta Beta']; o.cfg.marcas.forEach(function (m) { if (!m.cliente) m.cliente = m.n === 'Marca C' ? 'Cuenta Beta' : 'Cuenta Alfa'; }); o.cfg.extras.forEach(function (x) { if (!x.cliente) x.cliente = o.cfg.clientes[0]; }); if (o.cfg.objetivos.some(function (m) { return !m.cliente; })) { var oo = o.cfg.objetivos; o.cfg.objetivos = []; o.cfg.clientes.forEach(function (c) { oo.forEach(function (m) { o.cfg.objetivos.push({ n: m.n, cliente: c, excepto: (m.excepto || []).slice() }); }); }); } o.geo = o.geo || {}; if (!o.cfg.d) { o.cfg.d = 1; if (!o.cfg.marcas.some(function (m) { return m.n === 'Marca D'; })) o.cfg.marcas.push({ n: 'Marca D', cliente: 'Cuenta Beta', excepto: [] }); } o.visitas = o.visitas || []; o.ult = o.ult || {}; return o; } } catch (e) {}
+  try { var r = localStorage.getItem(KEY); if (r) { r = r.replace(/Cliente (Alfa|Beta)/g, 'Cuenta $1'); var o = JSON.parse(r); o.cfg = o.cfg || copia(CFG0); o.cfg.extras = o.cfg.extras || []; if (!o.cfg.metas) o.cfg.metas = copia(CFG0.metas); else if (o.cfg.metas['Cuenta Alfa'] && !('mes' in o.cfg.metas['Cuenta Alfa'])) o.cfg.metas['Cuenta Alfa'].mes = CFG0.metas['Cuenta Alfa'].mes; o.cfg.clientes = o.cfg.clientes || ['Cuenta Alfa', 'Cuenta Beta']; o.cfg.marcas.forEach(function (m) { if (!m.cliente) m.cliente = m.n === 'Marca C' ? 'Cuenta Beta' : 'Cuenta Alfa'; }); o.cfg.extras.forEach(function (x) { if (!x.cliente) x.cliente = o.cfg.clientes[0]; }); if (o.cfg.objetivos.some(function (m) { return !m.cliente; })) { var oo = o.cfg.objetivos; o.cfg.objetivos = []; o.cfg.clientes.forEach(function (c) { oo.forEach(function (m) { o.cfg.objetivos.push({ n: m.n, cliente: c, excepto: (m.excepto || []).slice() }); }); }); } o.geo = o.geo || {}; if (!o.cfg.d) { o.cfg.d = 1; if (!o.cfg.marcas.some(function (m) { return m.n === 'Marca D'; })) o.cfg.marcas.push({ n: 'Marca D', cliente: 'Cuenta Beta', excepto: [] }); } o.visitas = o.visitas || []; o.ult = o.ult || {}; return o; } } catch (e) {}
   return seed();
 }
 var S = load();
@@ -511,12 +511,6 @@ function abrirFoto(src, ruta) {
   }
 }
 
-function estadoV(nm) {
-  var a = ausentes();
-  if (a[nm]) return '<span class="st w">Ausente: ' + esc(a[nm]) + '</span>';
-  if (CLOUD ? !visitasTodas().some(function (v) { return v.vend === nm && dkey(v.ts) === hoy(); }) : (nm === 'Ana P.' && !S.started)) return '<span class="st">Sin iniciar</span>';
-  return '<span class="st ok">En jornada</span>';
-}
 function tablaVend(vsAll) {
   return vendsF().filter(function (v) { return !ui.f.vend || v.n === ui.f.vend; }).map(function (vd) {
     var mine = vsAll.filter(function (v) { return v.vend === vd.n; }), att = mine.filter(atendida), no = mine.length - att.length;
@@ -524,33 +518,149 @@ function tablaVend(vsAll) {
     return { n: vd.n, att: att.length, no: no, cv: cv, dur: att.length ? Math.round(att.reduce(function (a, v) { return a + v.dur; }, 0) / att.length) : null, last: att.length ? hhmm(Math.max.apply(null, att.map(function (v) { return v.ts; }))) : '—' };
   });
 }
-function panelResumen() {
-  var vsAll = visitasFiltradas(), vs = vsAll.filter(atendida), noV = vsAll.length - vs.length, n = vs.length;
-  var conVenta = vs.filter(function (v) { return v.venta === 'Sí'; }).length;
-  var sumM = 0, sumU = 0; vs.forEach(function (v) { sumM += Number(v.monto) || 0; sumU += Number(v.unidades) || 0; });
-  var quiebres = 0, marcasRel = 0, expoOk = 0;
-  vs.forEach(function (v) { kk(v).forEach(function (k) { marcasRel++; if (v.marcas[k].quiebre === 'Sí') quiebres++; if (v.marcas[k].expo === 'Sí') expoOk++; }); });
-  var nd = (ui.f.desde && ui.f.hasta) ? Math.max(1, Math.round((new Date(ui.f.hasta) - new Date(ui.f.desde)) / 86400000) + 1) : 5, prog = TODOS.filter(ptoF).length * nd;
-  var kpis = [['Visitas hechas', String(n), 'de ' + prog + ' puntos programados'], ['No visitados', String(noV), 'cerrado, sin acceso u otro motivo'], ['Con venta', pctTxt(conVenta, n), conVenta + ' de ' + n + ' visitas'], ['Monto vendido', 'S/ ' + sumM.toLocaleString('es-PE', { maximumFractionDigits: 2 }), sumU + ' unidades'], ['Exhibición correcta', pctTxt(expoOk, marcasRel), 'en las marcas relevadas'], ['Quiebres de stock', String(quiebres), 'marcas con quiebre hoy']]
-    .map(function (k) { return '<div><span class="note">' + k[0] + '</span><span class="v">' + k[1] + '</span><span class="note">' + k[2] + '</span></div>'; }).join('');
-  var aus = ausentes(), incHoy = (!ui.f.desde || ui.f.desde <= hoy()) && (!ui.f.hasta || ui.f.hasta >= hoy()), ausL = incHoy ? vendsF().filter(function (v) { return aus[v.n] && (!ui.f.vend || ui.f.vend === v.n); }) : [];
-  var ausBox = ausL.length ? '<div class="box"><span class="lbl">Personal ausente hoy (sus puntos quedan como No visitado)</span>' + ausL.map(function (v) { return '<div class="q-row first" style="border-top:0"><span><b>' + esc(v.n) + '</b></span><span class="st w">' + esc(aus[v.n]) + '</span></div>'; }).join('') + '</div>' : '';
-  var vend = tablaVend(vsAll).map(function (r) {
-    return '<tr><td><b>' + esc(r.n) + '</b></td><td>' + estadoV(r.n) + '</td><td class="num">' + r.att + '</td><td class="num">' + r.no + '</td><td class="num">' + pctTxt(r.cv, r.att) + '</td><td class="num">' + (r.dur === null ? '—' : r.dur + ' min') + '</td><td class="num">' + r.last + '</td></tr>';
-  }).join('');
-  var porD = ui.por === 'distrito';
-  var zonas = porD ? uniq(TODOS.map(function (p) { return p.distrito; })).sort() : ZONAS;
-  var head = marcasCli().map(function (m) { return '<th>' + esc(m.n) + '</th>'; }).join('');
-  var rows = zonas.map(function (z) {
-    return '<tr><td><b>' + esc(porD ? z : zonaTxt(z)) + '</b></td>' + marcasCli().map(function (m) {
-      var a = agg(vs, porD, z, m.n);
-      return '<td>' + (a.c ? '<span class="num">' + pctTxt(a.e, a.c) + '</span> exhib.<br><span class="note">' + pctTxt(a.q, a.c) + ' con quiebre · ' + a.c + ' relev.</span>' : '<span class="note">—</span>') + '</td>';
-    }).join('') + '</tr>';
-  }).join('');
-  return filtros(false) + '<div class="kpis">' + kpis + '</div>' + ausBox +
-    '<div class="box"><span class="lbl">Tarjeta por vendedor</span><div class="scroll"><table><thead><tr><th>Vendedor</th><th>Estado hoy</th><th>Visitas</th><th>No visitados</th><th>Con venta</th><th>Tiempo en tienda</th><th>Última visita</th></tr></thead><tbody>' + (vend || '<tr><td colspan="7" class="note">Sin personal con estos filtros.</td></tr>') + '</tbody></table></div></div>' +
-    (!perm('analitica') ? '<div class="box"><span class="note">La analítica por marca y zona no está incluida en tu plan. Pídela a tu asesor.</span></div>' : '<div class="box"><div class="row" style="flex-wrap:wrap"><span class="lbl">Analítica por marca y ' + (porD ? 'distrito' : 'zona') + '</span><div class="yn"><button data-act="por" data-v="zona"' + (porD ? ' aria-pressed="false"' : ' class="on" aria-pressed="true"') + '>Por zona</button><button data-act="por" data-v="distrito"' + (porD ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>Por distrito</button></div></div><div class="scroll"><table><thead><tr><th>' + (porD ? 'Distrito' : 'Zona') + '</th>' + head + '</tr></thead><tbody>' + rows + '</tbody></table></div></div>');
+/* ---------- Resumen: cómo va el negocio en el mes o el trimestre ---------- */
+var MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+function periodo() {
+  var t = ui.per === 't', n = new Date(), y = n.getFullYear(), at = ui.poff || 0;
+  var m = t ? Math.floor(n.getMonth() / 3) * 3 - at * 3 : n.getMonth() - at, ini = new Date(y, m, 1), fin = new Date(y, m + (t ? 3 : 1), 1), tramos = [];
+  if (t) for (var i = 0; i < 3; i++) tramos.push({ n: MESES[new Date(y, m + i, 1).getMonth()], a: new Date(y, m + i, 1), b: new Date(y, m + i + 1, 1) });
+  else for (var a = ini; a < fin;) { /* semanas de lunes a domingo dentro del mes */
+    var b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 7 - (a.getDay() + 6) % 7); if (b > fin) b = fin;
+    var u = new Date(b.getFullYear(), b.getMonth(), b.getDate() - 1); tramos.push({ n: a.getDate() === u.getDate() ? String(a.getDate()) : a.getDate() + '–' + u.getDate(), a: a, b: b }); a = b;
+  }
+  var f = new Date(fin.getFullYear(), fin.getMonth() - 1, 1), an = ini.getFullYear() === y ? '' : ' ' + ini.getFullYear();
+  var dias = function (p, q) { return Math.round((q - p) / 86400000); }, man = new Date(y, n.getMonth(), n.getDate() + 1);
+  return { t: t, ini: ini, fin: fin, tramos: tramos, actual: !at, dias: dias, avance: at ? 1 : dias(ini, man) / dias(ini, fin), txt: (t ? MESES[ini.getMonth()].slice(0, 3) + ' – ' + MESES[f.getMonth()].slice(0, 3) : MESES[ini.getMonth()]) + an };
 }
+/* Meses pasados de ejemplo: solo en modo local y solo para Resumen y reportes por periodo */
+var EJMES = {};
+function visitasEj(y, m) {
+  var k = y + '-' + m; if (EJMES[k]) return EJMES[k];
+  var s = (y * 12 + m) * 7919 % 233280, rnd = function () { s = (s * 9301 + 49297) % 233280; return s / 233280; }, out = [], tope = new Date(); tope.setHours(0, 0, 0, 0); tope.setDate(tope.getDate() - 4);
+  var RIT = { 'Luis R.': 0.72, 'Jorge Q.': 0.8 };
+  for (var d = new Date(y, m, 1); d.getMonth() === m && d < tope; d.setDate(d.getDate() + 1)) if (d.getDay()) TODOS.forEach(function (p, i) {
+    var r = RIT[p.v] || 0.92, base = { id: 'e' + d.getTime() + '_' + p.id, pdv: p.id, vend: p.v, ts: d.getTime() + (520 + i * 14) * 60000, seed: true };
+    if (rnd() > r) { if (rnd() < 0.5) out.push(Object.assign(base, noVis(MOTIVOS[Math.floor(rnd() * 4)]))); return; }
+    var mm = {}; S.cfg.marcas.forEach(function (x) { if (x.cliente === cliV(p.v) && rnd() < 0.8) mm[x.n] = { expo: rnd() < 0.78 * (0.7 + r * 0.35) ? 'Sí' : 'No', quiebre: rnd() < (/A|C/.test(x.n.slice(-1)) ? 0.24 : 0.13) ? 'Sí' : 'No', precio: (3 + rnd() * 3).toFixed(2) }; });
+    var si = rnd() < 0.55 * r;
+    out.push(Object.assign(base, { dur: 15, venta: si ? 'Sí' : 'No', monto: si ? 40 + Math.floor(rnd() * 160) : '', unidades: si ? 4 + Math.floor(rnd() * 20) : '', nv: si ? [] : [NOVENTA[Math.floor(rnd() * 5)]], otro: '', marcas: mm, fotos: [] }));
+  });
+  return EJMES[k] = out;
+}
+/* Devuelve las visitas del periodo; null mientras se cargan y { error } si no se pudo */
+var PERC = {};
+function visitasPeriodo(P) {
+  var a = +P.ini, b = +P.fin, en = function (v) { return v.ts >= a && v.ts < b; }, l = visitasTodas().filter(en);
+  if (!CLOUD) { for (var d = new Date(P.ini); d < P.fin; d.setMonth(d.getMonth() + 1)) l = l.concat(visitasEj(d.getFullYear(), d.getMonth())); return l; }
+  /* Los últimos 30 días ya están en memoria y se actualizan solos; lo anterior se pide una vez */
+  var corte = new Date(); corte.setHours(0, 0, 0, 0); corte.setDate(corte.getDate() - 30);
+  if (a >= +corte) return l;
+  var h = Math.min(b, +corte), k = a + '|' + h, c = PERC[k];
+  if (!c) {
+    c = PERC[k] = {};
+    Nube.leerPeriodo(a, h).then(function (r) { c.l = r; }, function (e) { c.error = (e && e.message) || 'sin conexión'; }).then(function () { if (['resumen', 'reportes'].indexOf(ui.gtab) >= 0) render(); });
+  }
+  return c.error ? { error: c.error, k: k } : c.l ? c.l.concat(l.filter(function (v) { return v.ts >= h; })) : null;
+}
+function datosPeriodo(P, vis) {
+  var cero = function (n) { return { n: n, plan: 0, hechas: 0, at: 0, cv: 0, monto: 0, rel: 0, ex: 0 }; }, pto = {}, porV = {}, activo = {}, dv = {};
+  TODOS.forEach(function (p) { pto[p.id] = p; (porV[p.v] = porV[p.v] || []).push(p.id); });
+  var vend = {}, canal = {}, mk = {}, T = cero(''), tr = P.tramos.map(function (x) { return cero(x.n); }), noms = vendsF().map(function (v) { return v.n; });
+  noms.forEach(function (n) { vend[n] = cero(n); }); marcasCli().forEach(function (m) { mk[m.n] = { n: m.n, c: 0, q: 0 }; });
+  var can = function (id) { var c = (pto[id] || {}).cadena || 'Sin canal'; return canal[c] = canal[c] || cero(c); }, tramo = function (ts) { for (var i = 0; i < tr.length; i++) if (ts < +P.tramos[i].b) return tr[i]; return tr[tr.length - 1]; };
+  var vs = vis.filter(function (v) { return vend[v.vend]; });
+  vs.forEach(function (v) {
+    var d = dkey(v.ts); (activo[d] = activo[d] || { ts: v.ts, c: {} }).c[cliV(v.vend)] = 1;
+    var x = (dv[d + '|' + v.vend] = dv[d + '|' + v.vend] || {}); x[v.pdv] = x[v.pdv] || (atendida(v) ? 2 : 1); if (atendida(v)) x[v.pdv] = 2;
+    if (!atendida(v)) return;
+    [T, vend[v.vend], can(v.pdv), tramo(v.ts)].forEach(function (o) { o.at++; if (v.venta === 'Sí') { o.cv++; o.monto += Number(v.monto) || 0; } kk(v).forEach(function (k) { o.rel++; if (v.marcas[k].expo === 'Sí') o.ex++; }); });
+    kk(v).forEach(function (k) { if (mk[k]) { mk[k].c++; if (v.marcas[k].quiebre === 'Sí') mk[k].q++; } });
+  });
+  /* Cobertura: tiendas visitadas sobre las de la ruta, en los días que la cuenta trabajó. Hoy solo cuenta lo ya registrado */
+  Object.keys(activo).forEach(function (d) {
+    noms.forEach(function (n) {
+      if (!activo[d].c[cliV(n)]) return;
+      var x = Object.assign({}, dv[d + '|' + n]); if (d !== hoy()) (porV[n] || []).forEach(function (id) { x[id] = x[id] || 1; });
+      Object.keys(x).forEach(function (id) { [T, vend[n], can(id), tramo(activo[d].ts)].forEach(function (o) { o.plan++; if (x[id] === 2) o.hechas++; }); });
+    });
+  });
+  var lista = function (o) { return Object.keys(o).map(function (k) { return o[k]; }); };
+  return { n: vs.length, vs: vs, T: T, tr: tr, vend: lista(vend).sort(function (a, b) { return b.monto - a.monto || b.at - a.at; }), canal: lista(canal).sort(function (a, b) { return b.monto - a.monto || b.at - a.at; }), marcas: lista(mk).filter(function (m) { return m.c; }).sort(function (a, b) { return b.q / b.c - a.q / a.c; }) };
+}
+/* Cifras del Resumen: clave de la meta, nombre y cómo se calcula */
+var CIF = [['mes', 'Vendido', function (o) { return o.monto; }], ['cob', 'Cobertura', function (o) { return pct(o.hechas, o.plan); }], ['pv', 'Con venta', function (o) { return pct(o.cv, o.at); }], ['expo', 'Exhibición', function (o) { return pct(o.ex, o.rel); }]];
+function cifTxt(k, v) { return v === null ? '—' : k === 'mes' ? soles(v) : v + '%'; }
+function barraPeriodo(P, otros) {
+  return '<div class="pb"><div class="seg"><button data-act="per" data-v="m"' + (P.t ? '' : ' class="on" aria-pressed="true"') + '>Mes</button><button data-act="per" data-v="t"' + (P.t ? ' class="on" aria-pressed="true"' : '') + '>Trimestre</button></div>' + (otros || '') +
+    '<div class="ruta-d"><button data-act="poff" data-v="1" aria-label="Periodo anterior">‹</button><label><b>' + P.txt + '</b></label><button data-act="poff" data-v="-1" aria-label="Periodo siguiente"' + (P.actual ? ' disabled' : '') + '>›</button></div></div>';
+}
+function esperaPeriodo(vis) {
+  return !vis ? '<div class="box note">Cargando…</div>' : vis.error ? '<div class="box"><p class="note">No se pudo cargar este periodo. Revisa tu conexión.</p><button class="out" data-act="perre" data-k="' + esc(vis.k) + '">Reintentar</button></div>' : '';
+}
+function tablaPeriodo(filas, cif, avatar, cab) {
+  var mx = filas.reduce(function (s, r) { return Math.max(s, r.monto); }, 0), G = metasDe(cuentaRep()), vis = cif.filter(function (c) { return c[0] !== 'mes'; }), hay = cif.length > vis.length;
+  return '<div class="tp' + (hay ? '' : ' sinm') + '" style="--n:' + vis.length + '"><div class="tpr tph"><span>' + cab + '</span>' + (hay ? '<span>Vendido</span>' : '') + vis.map(function (c) { return '<span class="n">' + c[1] + '</span>'; }).join('') + '</div>' + filas.map(function (r) {
+    return '<div class="tpr"><span class="tp-n">' + (avatar ? '<i class="pin" style="background:' + colorV(r.n) + '">' + esc(iniciales(r.n)) + '</i>' : '') + '<b>' + esc(r.n) + '</b></span>' + (hay ? '<span class="tp-m"><b>' + soles(r.monto) + '</b><span class="ve-b"><u style="width:' + (mx ? r.monto * 100 / mx : 0) + '%"></u></span></span>' : '') +
+      vis.map(function (c) { var v = c[2](r); return '<span class="n tx ' + estMeta(v, (avatar ? metasDe(cliV(r.n)) : G)[c[0]]) + '"><small>' + c[1] + '</small>' + cifTxt(c[0], v) + '</span>'; }).join('') + '</div>';
+  }).join('') + '</div>';
+}
+/* Barras por semana o por mes, con la meta como línea punteada en cada tramo */
+function graficoPeriodo(P, D, c, meta) {
+  var hoyT = Date.now(), dm = P.dias(P.ini, P.fin), vals = D.tr.map(function (o, i) {
+    var x = P.tramos[i], v = c[2](o); return { n: x.n, v: +x.a > hoyT ? null : v, cur: +x.a <= hoyT && +x.b > hoyT, m: !meta ? 0 : c[0] === 'mes' ? meta * P.dias(x.a, x.b) / dm : meta };
+  });
+  var mx = Math.max.apply(null, vals.map(function (x) { return Math.max(x.v || 0, x.m); }).concat(1)) * 1.12;
+  return '<div class="gp" role="img" aria-label="' + esc(c[1] + ': ' + vals.filter(function (x) { return x.v !== null; }).map(function (x) { return x.n + ' ' + cifTxt(c[0], x.v); }).join(', ')) + '">' + vals.map(function (x) {
+    return '<div title="' + esc(x.n + ': ' + cifTxt(c[0], x.v) + (x.m ? ' · meta ' + cifTxt(c[0], Math.round(x.m)) : '')) + '"><span class="gp-c">' + (x.v !== null ? '<i' + (x.cur ? ' class="cur"' : '') + ' style="height:' + x.v * 100 / mx + '%"></i>' : '') + (x.m ? '<u style="bottom:' + x.m * 100 / mx + '%"></u>' : '') + '</span><b>' + (x.v === null ? '' : c[0] === 'mes' ? Number(x.v).toLocaleString('es-PE', { maximumFractionDigits: 0 }) : x.v + '%') + '</b><span class="note">' + esc(x.n) + '</span></div>';
+  }).join('') + '</div>';
+}
+function panelResumen() {
+  var P = periodo(), vis = visitasPeriodo(P), bar = barraPeriodo(P), esp = esperaPeriodo(vis); if (esp) return bar + esp;
+  var D = datosPeriodo(P, vis); if (!D.n) return bar + '<div class="box note">No hay visitas en este periodo.</div>';
+  var cif = CIF.filter(function (c) { return seVe(c[0]); }), G = metasDe(cuentaRep()), act = cif.filter(function (c) { return c[0] === ui.rcif; })[0] || cif[0];
+  var metaDe = function (k) { return G[k] ? (k === 'mes' && P.t ? G[k] * 3 : G[k]) : 0; };
+  /* La venta se compara con lo que tocaría a la fecha, no con la meta completa */
+  var cards = cif.map(function (c) {
+    var v = c[2](D.T), m = metaDe(c[0]), va = c[0] === 'mes' ? m * P.avance : m, tope = c[0] === 'mes' ? m : 100, e = estMeta(v, va);
+    return '<div><div class="rk-l"><span>' + c[1] + '</span>' + pastilla(e) + '</div><b>' + cifTxt(c[0], v) + '</b>' + (tope ? '<div class="kb"><u class="' + e + '" style="width:' + Math.min(100, (v || 0) * 100 / tope) + '%"></u>' + (m ? '<s style="left:' + Math.min(100, va * 100 / tope) + '%"></s>' : '') + '</div>' : '') + '<span class="note">' + (m ? 'Meta ' + cifTxt(c[0], m) : 'Sin meta') + '</span></div>';
+  }).join('');
+  return bar + (cif.length ? '<div class="kg">' + cards + '</div><div class="rg"><div class="box"><div class="row"><h3>' + (P.t ? 'Por mes' : 'Por semana') + '</h3>' + (metaDe(act[0]) ? '<span class="note gl"><s></s>Meta</span>' : '') + '</div><div class="chs">' + cif.map(function (c) { return '<button data-act="rcif" data-v="' + c[0] + '"' + (c === act ? ' class="on" aria-pressed="true"' : '') + '>' + c[1] + '</button>'; }).join('') + '</div>' + graficoPeriodo(P, D, act, metaDe(act[0])) + '</div>' +
+    '<div class="box"><h3>Vendedores</h3>' + tablaPeriodo(D.vend, cif, true, 'Vendedor') + '</div><div class="box"><h3>Canales</h3>' + tablaPeriodo(D.canal, cif, false, 'Canal') + '</div>' : '<div class="rg">') +
+    '<div class="box"><h3>Quiebres por marca</h3>' + (D.marcas.length ? D.marcas.map(function (m) { var q = pct(m.q, m.c); return '<div class="qm" title="' + esc(m.q + ' de ' + m.c + ' revisiones') + '"><b>' + esc(m.n) + '</b><span class="ve-b"><u style="width:' + q + '%"></u></span><b>' + q + '%</b></div>'; }).join('') : '<p class="note">No se revisaron marcas.</p>') + '</div></div>';
+}
+/* ---------- Reporte por marca y zona, distrito o canal ---------- */
+var DIMS = { zona: ['zona', 'Zona', function (p) { return p.zona ? zonaTxt(p.zona) : 'Sin zona'; }], distrito: ['distrito', 'Distrito', function (p) { return p.distrito || 'Sin distrito'; }], canal: ['canal', 'Canal', function (p) { return p.cadena || 'Sin canal'; }] };
+function datosMarcaZona(P, vis) {
+  var dim = DIMS[ui.por] || DIMS.zona, D = datosPeriodo(P, vis), pto = {}, M = {}; TODOS.forEach(function (p) { pto[p.id] = p; });
+  D.vs.filter(atendida).forEach(function (v) {
+    var z = dim[2](pto[v.pdv] || {});
+    kk(v).forEach(function (k) { var m = v.marcas[k], a = (M[k] = M[k] || {}), r = a[z] = a[z] || { z: z, c: 0, e: 0, q: 0, pr: [] }; r.c++; if (m.expo === 'Sí') r.e++; if (m.quiebre === 'Sí') r.q++; if (Number(m.precio)) r.pr.push(Number(m.precio)); });
+  });
+  return { dim: dim, marcas: Object.keys(M).sort().map(function (k) { return { n: k, filas: Object.keys(M[k]).sort().map(function (z) { return M[k][z]; }) }; }) };
+}
+function precioProm(a) { return a.length ? a.reduce(function (s, x) { return s + x; }, 0) / a.length : null; }
+function repMarcaZona(P, vis) {
+  var R = datosMarcaZona(P, vis), cab = cabeceraRep('Por marca y ' + R.dim[1].toLowerCase(), P.txt + (/\d/.test(P.txt) ? '' : ' ' + P.ini.getFullYear()));
+  if (!R.marcas.length) return cab + '<div class="empty"><b>No hay marcas revisadas en este periodo.</b></div>';
+  return cab + R.marcas.map(function (m) {
+    return '<section><h3>' + esc(m.n) + '</h3><table class="rtab fija"><thead><tr><th>' + R.dim[1] + '</th><th class="n">Revisiones</th>' + (seVe('expo') ? '<th class="n">Exhibición</th>' : '') + '<th class="n">Quiebres</th><th class="n">Precio<span class="rx"> prom.</span></th></tr></thead><tbody>' + m.filas.map(function (r) {
+      var e = pct(r.e, r.c), pp = precioProm(r.pr);
+      return '<tr><td><b>' + esc(r.z) + '</b></td><td class="n">' + r.c + '</td>' + (seVe('expo') ? '<td class="n"><i class="pt ' + estMeta(e, metasDe(cliDe(m.n)).expo) + '"></i>' + e + '%</td>' : '') + '<td class="n">' + pct(r.q, r.c) + '%</td><td class="n">' + (pp === null ? '—' : 'S/ ' + pp.toFixed(2)) + '</td></tr>';
+    }).join('') + '</tbody></table></section>';
+  }).join('') + pieRep();
+}
+function excelMarcaZona() {
+  var P = periodo(), vis = visitasPeriodo(P);
+  if (!vis || vis.error) { toast('Espera a que cargue el periodo'); return; }
+  if (typeof XLSX === 'undefined') { toast('No se cargó el generador de Excel. Revisa tu conexión y recarga.'); return; }
+  var R = datosMarcaZona(P, vis), filas = [];
+  R.marcas.forEach(function (m) { m.filas.forEach(function (r) { var o = { 'Marca': m.n }, pp = precioProm(r.pr); o[R.dim[1]] = r.z; o['Revisiones'] = r.c; if (seVe('expo')) o['% exhibición'] = pct(r.e, r.c); o['% quiebre'] = pct(r.q, r.c); o['Precio promedio (S/)'] = pp === null ? '' : Number(pp.toFixed(2)); filas.push(o); }); });
+  var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas.length ? filas : [{ 'Sin datos': '' }]), 'Marca y ' + R.dim[1].toLowerCase());
+  guardarArchivo(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'rutacheck-marca-' + R.dim[0] + '-' + dkey(P.ini).slice(0, 7) + (P.t ? '-trimestre' : '') + '.xlsx');
+}
+function pieRep() { return '<p class="rep-f">Generado con Rutacheck el ' + new Date().toLocaleDateString('es-PE') + ', ' + hhmm(Date.now()) + '</p>'; }
+/* El reporte por marca es parte de Analítica: quien no la tiene no lo ve */
+function tipoRep() { return ui.rtipo === 'marca' && perm('analitica') ? 'marca' : 'cierre'; }
 
 /* ---------- Visitas: resumen por vendedor, sus tiendas y la ficha al costado ---------- */
 function estVisita(v) {
@@ -666,7 +776,7 @@ function excelCierre() {
 /* El título de la página es el nombre que propone el navegador para el PDF */
 function imprimirReporte() {
   var t = document.title, volver = function () { document.title = t; window.removeEventListener('afterprint', volver); };
-  document.title = 'Rutacheck cierre ' + (cliSel() ? cliSel() + ' ' : '') + diaCierre();
+  document.title = tipoRep() === 'marca' ? 'Rutacheck por marca ' + (cliSel() ? cliSel() + ' ' : '') + periodo().txt : 'Rutacheck cierre ' + (cliSel() ? cliSel() + ' ' : '') + diaCierre();
   window.addEventListener('afterprint', volver);
   window.print();
 }
@@ -674,7 +784,7 @@ function imprimirReporte() {
 /* ---------- Piezas comunes de los reportes ---------- */
 var EST = { ok: 'Bien', wa: 'Atención', ma: 'Crítico', cu: 'En curso', pa: 'Atender' };
 /* El color sale de la meta que pone cada cuenta; sin meta no hay color */
-var METAS = [['cob', 'Cobertura', 'de la ruta', 100], ['pv', 'Visitas con venta', 'de las visitas', 100], ['expo', 'Exhibición correcta', 'de las tiendas revisadas', 100], ['monto', 'Monto vendido', 'al día, todo el equipo', 0]];
+var METAS = [['cob', 'Cobertura', 'de la ruta', 100], ['pv', 'Visitas con venta', 'de las visitas', 100], ['expo', 'Exhibición correcta', 'de las tiendas revisadas', 100], ['monto', 'Monto vendido', 'al día, todo el equipo', 0], ['mes', 'Venta del mes', 'en Resumen, todo el equipo', 0]];
 function metasCfg(c) { return ((S.cfg || {}).metas || {})[c] || {}; }
 function metaOn(c, k) { return (metasCfg(c).off || []).indexOf(k) < 0; }
 /* Metas que cuentan: las apagadas no aplican */
@@ -730,14 +840,14 @@ function repCierre(dia) {
     (D.marcas.length ? '<section><h3>Marcas en tienda</h3><table class="rtab"><thead><tr><th>Marca</th><th class="n">Tiendas</th>' + (seVe('expo') ? '<th class="n">Exhibición' + (M.expo ? '<span class="rx"> (meta ' + M.expo + '%)</span>' : '') + '</th>' : '') + '<th class="n">Quiebres</th><th class="n">Precio prom.</th><th class="n rx">Mín. a máx.</th></tr></thead><tbody>' + tm + '</tbody></table></section>' : '') +
     '<section><h3>Por atender</h3>' + (tp ? '<table class="rtab"><thead><tr><th>Tipo</th><th>Tienda</th><th>Vendedor</th><th class="n rx">Hora</th></tr></thead><tbody>' + tp + '</tbody></table>' + (D.pend.length > 10 ? '<p class="note">Y ' + (D.pend.length - 10) + ' más. La lista completa está en el Excel.</p>' : '') : '<p class="note">Nada pendiente: sin quiebres, sin tiendas no visitadas y todos los check-ins en rango.</p>') + '</section>' +
     '<section><h3>Detalle por vendedor</h3><table class="rtab"><thead><tr><th>Vendedor</th><th class="n">Visitas</th>' + (seVe('pv') ? '<th class="n">Ventas</th>' : '') + (seVe('monto') ? '<th class="n">Monto</th>' : '') + '<th class="n">Quiebres</th><th class="n">No visit.</th><th class="n rx">En tienda</th></tr></thead><tbody>' + tv + '</tbody></table></section>' +
-    '<p class="rep-f">Generado con Rutacheck el ' + new Date().toLocaleDateString('es-PE') + ', ' + hhmm(Date.now()) + '</p>';
+    pieRep();
 }
 function panelReportes() {
-  var dia = diaCierre(), c = cliSel(), l = logoCuenta(c);
-  return '<div class="box noprint"><div class="filters rbarra"><label class="fsel"><span>Reporte</span><select><option>Cierre del día</option>' + ['Semanal por vendedor y marca', 'Por zona y canal', 'Marcas en tienda', 'Fotos de la visita'].map(function (t) { return '<option disabled>' + t + ' (próximamente)</option>'; }).join('') + '</select></label><label class="fsel"><span>Día</span><input type="date" data-rv="rpd" value="' + esc(dia) + '" max="' + hoy() + '"></label>' +
+  var marca = tipoRep() === 'marca', P = marca ? periodo() : null, vis = marca ? visitasPeriodo(P) : null, dia = diaCierre(), c = cliSel(), l = logoCuenta(c);
+  return '<div class="box noprint"><div class="filters rbarra"><label class="fsel"><span>Reporte</span><select data-rv="rtipo"><option value="cierre">Cierre del día</option>' + (perm('analitica') ? '<option value="marca"' + (marca ? ' selected' : '') + '>Por marca y zona</option>' : '') + ['Semanal por vendedor y marca', 'Fotos de la visita'].map(function (t) { return '<option disabled>' + t + ' (próximamente)</option>'; }).join('') + '</select></label>' + (marca ? '<label class="fsel"><span>Agrupar por</span><select data-rv="por">' + Object.keys(DIMS).map(function (k) { return '<option value="' + k + '"' + (ui.por === k ? ' selected' : '') + '>' + DIMS[k][1] + '</option>'; }).join('') + '</select></label>' : '<label class="fsel"><span>Día</span><input type="date" data-rv="rpd" value="' + esc(dia) + '" max="' + hoy() + '"></label>') +
     '<div class="rbt">' + (c ? '<label class="out" style="cursor:pointer;display:inline-flex;align-items:center">' + (l ? 'Cambiar logo' : 'Agregar logo') + '<input type="file" accept="image/*" hidden id="logoc"></label>' + (l ? '<button class="out" data-act="logodel">Quitar</button>' : '') : '') +
-    '<button class="btn g" data-act="rxls">Excel</button><button class="btn" data-act="rpdf">PDF</button></div></div></div>' +
-    '<div class="box rep">' + repCierre(dia) + '</div>';
+    '<button class="btn g" data-act="rxls">Excel</button><button class="btn" data-act="rpdf">PDF</button></div></div>' + (marca ? barraPeriodo(P) : '') + '</div>' +
+    (marca && esperaPeriodo(vis) || '<div class="box rep">' + (marca ? repMarcaZona(P, vis) : repCierre(dia)) + '</div>');
 }
 /* Logo de la cuenta: se achica y se guarda en PNG para respetar el fondo transparente */
 function subirLogo(file) {
@@ -1071,7 +1181,7 @@ function gerenteView(u) {
   var tabs = [['resumen', 'Resumen'], ['visitas', 'Visitas'], ['ruta', 'Ruta'], ['reportes', 'Reportes']].concat(perm('fotos') ? [['fotos', 'Fotos']] : [], [['form', 'Formularios']]);
   if (ui.gtab === 'fotos' && !perm('fotos')) ui.gtab = 'resumen';
   var body = ui.gtab === 'reportes' ? panelReportes() : ui.gtab === 'ruta' ? panelRuta() : ui.gtab === 'visitas' ? panelVisitas() : (ui.gtab === 'fotos' ? panelFotos() : (ui.gtab === 'form' ? panelForm() : panelResumen()));
-  el(cabeceraPanel(selCuenta(), (CLOUD ? accion('refrescar', 'Actualizar', 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5') : '') + (DL.mode && perm('excel') && ['resumen', 'visitas'].indexOf(ui.gtab) >= 0 ? accion('exportar', 'Excel', 'M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14') : '')) +
+  el(cabeceraPanel(selCuenta(), (CLOUD ? accion('refrescar', 'Actualizar', 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5') : '') + (DL.mode && perm('excel') && ui.gtab === 'visitas' ? accion('exportar', 'Excel', 'M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14') : '')) +
     '<nav class="gtabs" aria-label="Secciones del panel">' + tabs.map(function (t) { return '<button data-gtab="' + t[0] + '"' + (ui.gtab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav>' +
     '<main class="m"><div class="pad">' + body + '</div></main>', true);
   ui.selAnt = ui.sel; if (dtv && (dt = document.querySelector('.detalle'))) dt.scrollTop = dtv;
@@ -1154,7 +1264,10 @@ document.addEventListener('click', function (e) {
     tg.extra = tg.extra || {};
     if (tg.extra[b.dataset.n] === b.dataset.v) delete tg.extra[b.dataset.n]; else tg.extra[b.dataset.n] = b.dataset.v;
   }
-  else if (a === 'por') ui.por = b.dataset.v;
+  else if (a === 'per') { ui.per = b.dataset.v; ui.poff = 0; }
+  else if (a === 'poff') ui.poff = Math.max(0, (ui.poff || 0) + Number(b.dataset.v));
+  else if (a === 'perre') delete PERC[b.dataset.k];
+  else if (a === 'rcif') ui.rcif = b.dataset.v;
   else if (a === 'fabrir') ui.fopen = !ui.fopen;
   else if (a === 'quitarf') { ui.f[b.dataset.k] = ''; if (b.dataset.k === 'zona') ui.f.distrito = ''; }
   else if (a === 'elegircli') { ui.cliente = b.dataset.c; ui.f.marca = ''; ui.f.vend = ''; ui.gtab = 'resumen'; ui.sel = null; }
@@ -1248,7 +1361,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'rpdf') { imprimirReporte(); return; }
   else if (a === 'metasave') { guardarMetas(b.dataset.c); return; }
   else if (a === 'logodel') { ponerLogo(cliSel(), ''); return; }
-  else if (a === 'rxls') { excelCierre(); return; }
+  else if (a === 'rxls') { if (tipoRep() === 'marca') excelMarcaZona(); else excelCierre(); return; }
   else if (a === 'dhab' || a === 'dperm' || a === 'dadd') {
     var oo = duenoOrgs()[+b.dataset.o];
     if (a === 'dadd') {

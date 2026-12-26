@@ -235,6 +235,14 @@ var Nube = (function () {
       return v;
     });
   };
+  /* Para Resumen y reportes de meses pasados: solo cifras, sin fotos */
+  api.leerPeriodo = async function (a, b) {
+    var q = function (t, campos) { return todas(function () { return sb.from(t).select(campos).gte('inicio', iso(a)).lt('inicio', iso(b)).order('id'); }); };
+    var R = await Promise.all([q('visitas', 'id,punto_id,vendedor_id,inicio,estado,motivo_no_visita,venta,monto_venta,unidades_venta'), q('visita_marcas', 'id,visita_id,marca_id,exhibicion_correcta,quiebre,precio')]);
+    var mid = {}, mv = {}; S.cfg.marcas.forEach(function (m) { mid[m._id] = m.n; });
+    R[1].forEach(function (m) { if (mid[m.marca_id]) (mv[m.visita_id] = mv[m.visita_id] || {})[mid[m.marca_id]] = { expo: m.exhibicion_correcta ? 'Sí' : 'No', quiebre: m.quiebre ? 'Sí' : 'No', precio: m.precio }; });
+    return R[0].map(function (r) { return { id: r.id, pdv: r.punto_id, vend: PN[r.vendedor_id] || '', ts: Date.parse(r.inicio), estado: r.estado === 'no_visitado' ? 'no' : 'ok', motivo: r.motivo_no_visita || '', venta: r.venta === true ? 'Sí' : r.venta === false ? 'No' : '', monto: r.monto_venta, unidades: r.unidades_venta, nv: [], marcas: mv[r.id] || {}, fotos: [] }; });
+  };
   api.refrescar = async function (primera) {
     if (api.refrescando) return; api.refrescando = true;
     try {
