@@ -79,7 +79,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b45';
+var VERSION = '26-dic b46';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -817,6 +817,9 @@ function diaVend(n) {
   else r.nota = (ult.p.name || '') + ', ' + hhmm(ult.v.ts);
   return r;
 }
+/* Cada vendedor tiene su color, igual en la lista y en el mapa. El orden separa los tonos parecidos, también para daltonismo */
+var COLV = ['#1D5FD1', '#C2410C', '#86198F', '#0B7A53', '#DB2777', '#4F46E5', '#8A6100', '#7C3AED'];
+function colorV(n) { return COLV[Math.max(0, vendsF().map(function (v) { return v.n; }).indexOf(n)) % COLV.length]; }
 function tonoPt(v) { return v.fuera ? 'ma' : v.venta === 'Sí' ? 'ok' : 'wa'; }
 function panelRuta() {
   var vl = vendsF().map(function (v) { return v.n; }), dia = diaRuta();
@@ -824,8 +827,8 @@ function panelRuta() {
   var cab = '<div class="ruta-d"><button data-act="rdia" data-v="-1" aria-label="Día anterior">‹</button><label><b>' + diaTxt(dia) + '</b><input type="date" data-rv="rd" aria-label="Elegir día" value="' + dia + '" max="' + hoy() + '"></label><button data-act="rdia" data-v="1" aria-label="Día siguiente"' + (dia >= hoy() ? ' disabled' : '') + '>›</button></div>';
   var armar = function (tit, lista) { return '<div class="ruta' + (ui.rv ? ' uno' : '') + '"><div class="ruta-h">' + tit + cab + '</div><div class="ruta-m" id="mapa"></div><div class="ruta-l">' + lista + '</div></div>'; };
   if (!ui.rv) return armar('<h2>Equipo</h2>', vl.map(function (n) {
-    var r = diaVend(n);
-    return '<button class="ve" data-act="rvend" data-n="' + esc(n) + '"><i class="pin ' + r.tono + '">' + esc(iniciales(n)) + '</i><span class="ve-t"><span class="ve-n"><b>' + esc(n) + '</b><span>' + r.pts.length + ' de ' + r.plan + '</span></span><span class="ve-b"><u class="' + r.tono + '" style="width:' + (r.plan ? Math.round(r.pts.length * 100 / r.plan) : 0) + '%"></u></span><span class="note ' + r.tono + '">' + esc(r.nota) + '</span></span></button>';
+    var r = diaVend(n), col = r.pts.length ? 'background:' + colorV(n) : '';
+    return '<button class="ve" data-act="rvend" data-n="' + esc(n) + '"><i class="pin pa" style="' + col + '">' + esc(iniciales(n)) + '</i><span class="ve-t"><span class="ve-n"><b>' + esc(n) + '</b><span>' + r.pts.length + ' de ' + r.plan + '</span></span><span class="ve-b"><u style="width:' + (r.plan ? Math.round(r.pts.length * 100 / r.plan) : 0) + '%;' + col + '"></u></span><span class="note ' + r.tono + '">' + esc(r.nota) + '</span></span></button>';
   }).join('') || '<p class="note">Esta cuenta no tiene vendedores.</p>');
   var r = diaVend(ui.rv), con = r.pts.filter(function (x) { return x.g; }), monto = r.pts.reduce(function (s, x) { return s + (x.v.venta === 'Sí' ? Number(x.v.monto) || 0 : 0); }, 0);
   var fila = function (id, i, tono, nom, sub, der) { return '<button class="ps" ' + id + '><i class="pin ' + tono + '">' + i + '</i><span class="ps-t"><b>' + esc(nom) + '</b><span class="note">' + sub + '</span></span>' + der + '</button>'; };
@@ -859,17 +862,17 @@ function dibujarMapa() {
     L.control.zoom({ position: 'bottomleft' }).addTo(MAPA);
     MCAPA = L.layerGroup().addTo(MAPA);
   } else { caja.appendChild(MAPEL); MAPA.invalidateSize(); }
-  var pin = function (g, txt, tono, cls) { var t = cls === 'eq' ? 38 : cls === 'mini' ? 12 : 30; return L.marker([g.lat, g.lng], { riseOnHover: true, keyboard: cls !== 'mini', interactive: cls !== 'mini', zIndexOffset: cls === 'mini' ? -1000 : 0, icon: L.divIcon({ className: '', html: '<i class="pin ' + tono + ' ' + cls + '">' + esc(String(txt)) + '</i>', iconSize: [t, t] }) }); };
-  var grupos = (ui.rv ? [ui.rv] : vendsF().map(function (v) { return v.n; })).map(function (n) { var r = diaVend(n); return { n: n, tono: r.tono, con: r.pts.filter(function (x) { return x.g; }), pts: r.pts }; });
-  var vista = [ui.cliente, diaRuta(), ui.rv].join('|'), datos = vista + JSON.stringify(grupos.map(function (g) { return [g.tono, g.con.map(function (x) { return [x.v.id, x.g, x.v.fuera, x.v.venta]; })]; }));
+  var pin = function (g, txt, tono, cls, col) { var t = cls === 'eq' ? 38 : cls === 'mini' ? 12 : 30; return L.marker([g.lat, g.lng], { riseOnHover: true, keyboard: cls !== 'mini', interactive: cls !== 'mini', zIndexOffset: cls === 'mini' ? -1000 : 0, icon: L.divIcon({ className: '', html: '<i class="pin ' + tono + ' ' + cls + '"' + (col ? ' style="background:' + col + '"' : '') + '>' + esc(String(txt)) + '</i>', iconSize: [t, t] }) }); };
+  var grupos = (ui.rv ? [ui.rv] : vendsF().map(function (v) { return v.n; })).map(function (n) { var r = diaVend(n); return { n: n, col: colorV(n), con: r.pts.filter(function (x) { return x.g; }), pts: r.pts }; });
+  var vista = [ui.cliente, diaRuta(), ui.rv].join('|'), datos = vista + JSON.stringify(grupos.map(function (g) { return [g.col, g.con.map(function (x) { return [x.v.id, x.g, x.v.fuera, x.v.venta]; })]; }));
   if (datos === MDATOS) return;
   MCAPA.clearLayers(); MPINES = {}; var todos = [];
   grupos.forEach(function (g) {
     var ll = g.con.map(function (x) { return [x.g.lat, x.g.lng]; }); todos = todos.concat(ll);
     if (!ll.length) return;
     if (!ui.rv) {
-      g.con.slice(0, -1).forEach(function (x) { pin(x.g, '', g.tono, 'mini').addTo(MCAPA); });
-      pin(g.con[ll.length - 1].g, iniciales(g.n), g.tono, 'eq').addTo(MCAPA).bindTooltip(esc(g.n)).on('click', function () { ui.rv = g.n; render(); });
+      g.con.slice(0, -1).forEach(function (x) { pin(x.g, '', '', 'mini', g.col).addTo(MCAPA); });
+      pin(g.con[ll.length - 1].g, iniciales(g.n), '', 'eq', g.col).addTo(MCAPA).bindTooltip(esc(g.n)).on('click', function () { ui.rv = g.n; render(); });
       return;
     }
     L.polyline(ll, { color: '#fff', weight: 8, interactive: false }).addTo(MCAPA); L.polyline(ll, { color: '#0E7490', weight: 4, interactive: false }).addTo(MCAPA);
