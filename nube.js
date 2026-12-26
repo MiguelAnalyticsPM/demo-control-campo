@@ -208,6 +208,16 @@ var Nube = (function () {
   };
   api.asignar = async function (n, id) { guardoPlan(await sb.from('ruta_puntos').upsert({ org_id: org, vendedor_id: idVend(n), punto_id: id, orden: 999 }, { onConflict: 'vendedor_id,punto_id' })); };
 
+  /* Tiendas nuevas o cambiadas y su vendedor. quitar = [[vendedor, tienda]] que pasan a otra persona. Repetirlo no duplica */
+  api.tiendasSet = async function (l, quitar) {
+    var fila = function (t) { return { nombre: t.name, direccion: t.addr, distrito: t.distrito, zona: t.zona || null, cadena: t.cadena }; }, ver = function (r) { if (r.error) throw new Error(err(r.error)); return r; };
+    var nue = l.filter(function (t) { return t.nueva; }), act = l.filter(function (t) { return !t.nueva; }), con = l.filter(function (t) { return t.v; }), i;
+    for (i = 0; i < nue.length; i += 200) ver(await sb.from('puntos').upsert(nue.slice(i, i + 200).map(function (t) { return Object.assign({ id: t.id, org_id: org }, fila(t)); }), { onConflict: 'id' }));
+    for (i = 0; i < act.length; i += 10) (await Promise.all(act.slice(i, i + 10).map(function (t) { return sb.from('puntos').update(fila(t)).eq('id', t.id); }))).forEach(ver);
+    for (i = 0; i < con.length; i += 200) ver(await sb.from('ruta_puntos').upsert(con.slice(i, i + 200).map(function (t, j) { return { org_id: org, vendedor_id: idVend(t.v), punto_id: t.id, orden: i + j + 1 }; }), { onConflict: 'vendedor_id,punto_id' }));
+    for (i = 0; i < quitar.length; i += 10) (await Promise.all(quitar.slice(i, i + 10).map(function (q) { return sb.from('ruta_puntos').delete().eq('vendedor_id', idVend(q[0])).eq('punto_id', q[1]); }))).forEach(ver);
+  };
+
   /* ----- Leer visitas ----- */
   async function firmar(paths) {
     var nuevos = paths.filter(function (p) { return p && !URLS[p]; });

@@ -48,8 +48,15 @@ OTROS.push(
 );
 /* Zonas de Lima: Norte, Sur, Este, Centro y Callao. Cada zona agrupa distritos (ejemplo, se podrá editar). */
 var ZONAS = ['Norte', 'Sur', 'Este', 'Centro', 'Callao'];
-var ZMAP = { 'Los Olivos': 'Norte', 'Independencia': 'Norte', 'Comas': 'Norte', 'Surco': 'Sur', 'Villa El Salvador': 'Sur', 'San Juan de Lurigancho': 'Este', 'Ate': 'Este', 'La Victoria': 'Centro', 'Miraflores': 'Centro', 'Callao': 'Callao' };
-function zonaTxt(z) { return z === 'Callao' ? 'Callao' : 'Lima ' + z; }
+var ZMAP = {}, ZDIS = {
+  Norte: 'Ancón,Carabayllo,Comas,Independencia,Los Olivos,Puente Piedra,San Martín de Porres,Santa Rosa',
+  Sur: 'Chorrillos,Lurín,Pachacámac,Pucusana,Punta Hermosa,Punta Negra,San Bartolo,San Juan de Miraflores,Santa María del Mar,Surco,Villa El Salvador,Villa María del Triunfo',
+  Este: 'Ate,Chaclacayo,Cieneguilla,El Agustino,La Molina,Lurigancho,San Juan de Lurigancho,Santa Anita',
+  Centro: 'Barranco,Breña,Jesús María,La Victoria,Lima,Lince,Magdalena del Mar,Miraflores,Pueblo Libre,Rímac,San Borja,San Isidro,San Luis,San Miguel,Surquillo',
+  Callao: 'Bellavista,Callao,Carmen de la Legua Reynoso,La Perla,La Punta,Mi Perú,Ventanilla'
+};
+Object.keys(ZDIS).forEach(function (z) { ZDIS[z].split(',').forEach(function (d) { ZMAP[d] = z; }); });
+function zonaTxt(z) { return !z ? 'Sin zona' : z === 'Callao' ? 'Callao' : 'Lima ' + z; }
 PUNTOS.forEach(function (p) { p.v = 'Ana P.'; });
 PUNTOS.concat(OTROS).forEach(function (p) { p.distrito = p.zona; p.zona = ZMAP[p.distrito]; });
 /* Equipos y personal (ejemplo). Luis R. figura ausente por enfermedad. */
@@ -139,7 +146,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b61';
+var VERSION = '26-dic b62';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -150,7 +157,7 @@ function load() {
   return seed();
 }
 var S = load();
-if (!CLOUD) planLocal();
+if (!CLOUD) { (S.tn || []).forEach(function (t) { var p = pdvById(t.id); if (p) Object.assign(p, t); else TODOS.push(t); }); planLocal(); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 var ui = { tab: 'ruta', err: '', pdv: null, draft: null, motivos: false, exp: null, q: '', gtab: 'resumen', f: fvacio(), pm: null, fopen: false, ausOpen: false, cliente: null, sel: null, marca: null, por: 'zona', nx: { n: '', tipo: 'Sí/No', alcance: 'marca', ops: '', foto: false }, nmc: '' };
 
@@ -1393,10 +1400,10 @@ function dialogoRuta() {
   return '<div class="lb klb" role="dialog" aria-modal="true"><div class="box"><button class="kcx" data-act="kcer" aria-label="Cerrar">×</button>' + tit + cuerpo + '</div></div>';
 }
 /* Cambios del plan: se ven al instante y se guardan en orden. Si uno falla se vuelve a leer lo guardado */
-var COLARP = Promise.resolve();
+var COLARP = Promise.resolve(), FALLOSP = 0;
 function subirPlan(fn) {
   if (!CLOUD) { save(); return; }
-  COLARP = COLARP.then(Nube.guardandoPlan(fn)).catch(function (e) { toast((e && e.message) || 'No se pudo guardar la ruta'); return Nube.leerPlan().then(function () { render(); }, function () {}); });
+  COLARP = COLARP.then(Nube.guardandoPlan(fn)).catch(function (e) { FALLOSP++; toast((e && e.message) || 'No se pudo guardar la ruta'); return Nube.leerPlan().then(function () { render(); }, function () {}); });
 }
 /* Antes del primer cambio se guarda cómo era la ruta, para que sumar una tienda no altere los días pasados */
 function congelar(n) {
@@ -1727,6 +1734,135 @@ function canalBox() {
   return '<div class="cnh mtb">' + MTABS.map(function (x) { return '<button data-mtab="' + x[0] + '"' + (x[0] === t ? ' class="on" aria-pressed="true"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' + (t === 'obj' ? objBox(canal) : t === 'mar' ? marcasBox(canal) : t === 'dat' ? datosBox(canal) : medirBox());
 }
 
+/* ---------- Cargar tiendas: desde la plantilla de Excel o una por una ---------- */
+var DLET = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'], DISAL = { 'cercado de lima': 'Lima', 'lima cercado': 'Lima', 'cercado': 'Lima', 'santiago de surco': 'Surco', 'sjl': 'San Juan de Lurigancho', 'smp': 'San Martín de Porres', 'sjm': 'San Juan de Miraflores', 'vmt': 'Villa María del Triunfo', 'ves': 'Villa El Salvador', 'chosica': 'Lurigancho', 'magdalena': 'Magdalena del Mar', 'ate vitarte': 'Ate', 'vitarte': 'Ate' };
+/* El distrito se guarda siempre escrito igual, para que no salga repetido en los filtros */
+function distritoDe(t) {
+  var q = norm(t).replace(/\s+/g, ' '), l = Object.keys(ZMAP).concat(TODOS.map(function (p) { return p.distrito; }).filter(Boolean));
+  return DISAL[q] || l.filter(function (d) { return norm(d) === q; })[0] || String(t).trim().replace(/\s+/g, ' ');
+}
+function claveTienda(n, d) { return (norm(n) + '|' + norm(d)).replace(/\s+/g, ' '); }
+function vendCta(t) { var q = norm(t); return VENDS.filter(function (v) { return v.cli === cliSel() && norm(v.n) === q; })[0]; }
+/* Filas de una hoja como { encabezado: valor }, con su número de fila. Los encabezados se buscan por nombre: mover columnas no rompe nada */
+function filasHoja(wb, nombre, clave) {
+  var h = wb.Sheets[wb.SheetNames.filter(function (n) { return norm(n) === norm(nombre); })[0]]; if (!h) return null;
+  var m = XLSX.utils.sheet_to_json(h, { header: 1, raw: true, defval: '', blankrows: true }), i0 = (h['!ref'] ? XLSX.utils.decode_range(h['!ref']).s.r : 0) + 1, lim = function (x) { return norm(x).replace(/\s*\*$/, '').replace(/\s+/g, ' '); };
+  var c = -1; m.some(function (f, i) { if (lim(f[0]) === clave || f.some(function (x) { return lim(x) === clave; })) { c = i; return true; } }); if (c < 0) return null;
+  var cab = m[c].map(lim);
+  return m.slice(c + 1).map(function (f, i) { var o = { _f: i0 + c + 1 + i }; cab.forEach(function (k, j) { if (k && k !== 'revision') o[k] = typeof f[j] === 'string' ? f[j].trim() : f[j]; }); o._x = f.some(function (x) { return x === 'No se carga'; }) || /^ejemplo\b/i.test(String(f[0])); return o; })
+    .filter(function (o) { return !o._x && Object.keys(o).some(function (k) { return k[0] !== '_' && String(o[k]).trim() !== ''; }); });
+}
+/* Revisa una tienda. Devuelve { t: tienda lista } o { mal: qué falta }. x.dias son los códigos del plan */
+function revisarTienda(x, tipos) {
+  var falta = [['nombre', 'el nombre'], ['direccion', 'la dirección'], ['distrito', 'el distrito'], ['canal', 'el canal'], ['vendedor', 'el vendedor']].filter(function (k) { return !String(x[k[0]] || '').trim(); })[0];
+  if (falta) return { mal: 'Falta ' + falta[1] };
+  var cs = canales([cliSel()]), canal = cs.filter(function (c) { return norm(c) === norm(x.canal); })[0], v = vendCta(x.vendedor);
+  if (!canal) return { mal: 'El canal ' + x.canal + ' no está habilitado en esta cuenta' };
+  if (!v) return { mal: x.vendedor + ' todavía no tiene usuario en esta cuenta' };
+  if (!x.dias.length && (tipos[v.n] || rutaDe(v.n, hoy()).t) !== 'Bolsa') return { mal: 'Faltan los días de visita' };
+  return { t: { name: String(x.nombre).trim(), addr: String(x.direccion).trim(), distrito: distritoDe(x.distrito), cadena: canal, v: v.n, dias: x.dias } };
+}
+function leerPlantilla(wb) {
+  var E = filasHoja(wb, 'Equipo', 'correo'), T = filasHoja(wb, 'Tiendas', 'direccion'), M = filasHoja(wb, 'Marcas', 'marca'); if (!T) return null;
+  var R = { ti: [], vend: [], ma: [], mal: [], nue: 0, act: 0 }, tipos = {}, ya = {}, sinU = {}, mal = function (h, f, n, t) { R.mal.push({ h: h, f: f, n: n, t: t }); };
+  (E || []).forEach(function (x) {
+    if (norm(x.rol || '') === 'gerente') return; if (!x.nombre) return mal('Equipo', x._f, '', 'Falta el nombre');
+    var v = vendCta(x.nombre), t = TRUTA.filter(function (y) { return norm(y) === norm(x['tipo de ruta'] || ''); })[0], mes = x['venta del mes (s/)'], n = Number(mes);
+    if (!v) { sinU[norm(x.nombre)] = 1; return mal('Equipo', x._f, x.nombre, 'Todavía no tiene usuario en esta cuenta'); }
+    if (mes !== '' && mes !== undefined && !(n > 0)) return mal('Equipo', x._f, x.nombre, 'La venta del mes debe ser un número');
+    if (t) tipos[v.n] = t; R.vend.push({ n: v.n, t: t || '', mes: n > 0 ? Math.round(n) : 0 });
+  });
+  var pto = {}; TODOS.forEach(function (p) { pto[claveTienda(p.name, p.addr)] = p; });
+  T.forEach(function (x) {
+    var s = String(x.semana === undefined ? '' : x.semana).trim(), k = s === '1' ? 10 : s === '2' ? 20 : 0; x.dias = [1, 2, 3, 4, 5, 6].filter(function (d) { return String(x[norm(DLET[d])] || '').trim() !== ''; }).map(function (d) { return k + d; });
+    if (s && !k && norm(s) !== 'todas') return mal('Tiendas', x._f, x.nombre, 'Semana debe ser Todas, 1 o 2');
+    var r = revisarTienda(x, tipos); if (r.mal) return mal('Tiendas', x._f, x.nombre, r.mal);
+    var c = claveTienda(r.t.name, r.t.addr); if (ya[c]) return mal('Tiendas', x._f, x.nombre, 'Repetida, igual que la fila ' + ya[c]);
+    ya[c] = x._f; if (pto[c]) { r.t.id = pto[c].id; R.act++; } else R.nue++; R.ti.push(r.t);
+  });
+  var yaM = {}; (M || []).forEach(function (x) {
+    if (!x.marca) return mal('Marcas', x._f, '', 'Falta la marca'); var q = norm(x.marca); if (yaM[q]) return mal('Marcas', x._f, x.marca, 'Marca repetida');
+    var pr = {}, e = ''; Object.keys(x).forEach(function (k) { var m = /^precio sugerido \(s\/\) (.+)$/.exec(k); if (!m || x[k] === '') return; var n = Number(x[k]), c = canales([cliSel()]).filter(function (y) { return norm(y) === m[1]; })[0]; if (!(n > 0)) e = 'El precio debe ser un número mayor que 0'; else if (c) pr[c] = Math.round(n * 100) / 100; });
+    if (e) return mal('Marcas', x._f, x.marca, e); yaM[q] = 1; R.ma.push({ n: String(x.marca).trim(), cat: String(x.categoria || '').trim(), pr: pr });
+  });
+  return R;
+}
+function elegirExcel(f) {
+  if (!f) return; if (typeof XLSX === 'undefined') { toast('No se cargó el lector de Excel. Revisa tu conexión y recarga.'); return; }
+  f.arrayBuffer().then(function (b) {
+    var R = leerPlantilla(XLSX.read(b, { type: 'array' })); if (!R) { toast('Ese archivo no es la plantilla: no tiene la hoja Tiendas'); return; }
+    R.nom = f.name; ui.imp = R; render(); window.scrollTo(0, 0);
+  }).catch(function () { toast('No se pudo leer el archivo. Usa la plantilla en formato Excel.'); });
+}
+function revisionBox() {
+  var R = ui.imp, n = R.ti.length + R.vend.length + R.ma.length, fila = function (a, b, h) { var m = R.mal.filter(function (x) { return x.h === h; }).length; return '<tr><td><b>' + a + '</b></td><td class="n">' + b + '</td><td class="n' + (m ? ' imal' : '') + '">' + m + '</td></tr>'; };
+  return '<h3>Revisa antes de cargar</h3><p class="note">' + esc(R.nom) + '</p><table class="rtab imt"><thead><tr><th></th><th class="n">Listas</th><th class="n">Por corregir</th></tr></thead><tbody>' + fila('Vendedores', R.vend.length, 'Equipo') + fila('Tiendas', R.ti.length, 'Tiendas') + fila('Marcas', R.ma.length, 'Marcas') + '</tbody></table>' +
+    (R.act ? '<p class="note">' + plural(R.nue, 'tienda nueva', 'tiendas nuevas') + ' y ' + plural(R.act, 'que ya existe y se actualiza', 'que ya existen y se actualizan') + '.</p>' : '') +
+    (R.mal.length ? '<h3 class="mth3">Por corregir en el Excel</h3><div class="iml">' + R.mal.slice(0, 60).map(function (x) { return '<div><span class="note">' + x.h + ', fila ' + x.f + '</span><b>' + esc(x.n || 'Sin nombre') + '</b><span>' + esc(x.t) + '</span></div>'; }).join('') + '</div>' + (R.mal.length > 60 ? '<p class="note">Y ' + (R.mal.length - 60) + ' más.</p>' : '') + '<p class="note">Lo que está por corregir no se carga. Arréglalo y sube el mismo archivo: lo ya cargado no se duplica.</p>' : '') +
+    '<div class="fsv">' + (n ? '<button class="btn" data-act="impok"' + (ui.impb ? ' disabled' : '') + '>' + (ui.impb ? 'Cargando…' : 'Cargar lo que está listo') + '</button>' : '') + '<button class="out" data-act="impno"' + (ui.impb ? ' disabled' : '') + '>Cancelar</button></div>';
+}
+/* Pone las tiendas en la base, en la cartera de su vendedor y en su calendario */
+/* Espera a que se guarde todo lo pendiente del plan; si algo falló, avisa */
+function planGuardado(antes) { return COLARP.then(function () { if (FALLOSP !== antes) throw new Error('la ruta no se guardó'); }); }
+function ponerTiendas(l) {
+  var f0 = FALLOSP, c = cliSel(), nue = l.filter(function (t) { return !t.id; }), otros = [];
+  nue.forEach(function (t) { t.id = CLOUD ? uuid() : TODOS.reduce(function (m, p) { return Math.max(m, p.id); }, 0) + 1; t.nueva = true; if (!CLOUD) TODOS.push({ id: t.id }); });
+  l.forEach(function (t) { t.zona = ZMAP[t.distrito] || (pdvById(t.id) || {}).zona || ''; VENDS.forEach(function (v) { if (t.v && v.n !== t.v && v.cli === c && cartera(v.n).indexOf(t.id) >= 0) otros.push([v.n, t.id]); }); });
+  return (CLOUD ? Nube.tiendasSet(l, otros) : Promise.resolve()).then(function () {
+    var por = {}, quita = {}; l.forEach(function (t) { if (t.v) (por[t.v] = por[t.v] || []).push(t); }); otros.forEach(function (o) { (quita[o[0]] = quita[o[0]] || []).push(o[1]); });
+    /* Se congela la ruta anterior antes de tocar la cartera: los días pasados no cambian */
+    Object.keys(por).concat(Object.keys(quita)).forEach(congelar);
+    l.forEach(function (t) {
+      var p = pdvById(t.id); if (!p) { p = { id: t.id, hora: '', ctas: [c] }; TODOS.push(p); }
+      Object.assign(p, { name: t.name, addr: t.addr, distrito: t.distrito, zona: t.zona, cadena: t.cadena }); if (t.v) { if (!p.v || cliV(p.v) === c) p.v = t.v; if ((p.ctas = p.ctas || []).indexOf(c) < 0) p.ctas.push(c); }
+      if (t.v && RP.c[t.v] && RP.c[t.v].indexOf(t.id) < 0) RP.c[t.v].push(t.id);
+      if (!CLOUD) { S.tn = (S.tn || []).filter(function (x) { return x.id !== t.id; }).concat([copia(p)]); if (S.cfg.canalPto) delete S.cfg.canalPto[t.id]; }
+    });
+    Object.keys(quita).forEach(function (n) { if (RP.c[n]) RP.c[n] = RP.c[n].filter(function (id) { return quita[n].indexOf(id) < 0; }); editarBase(n, function (r) { quita[n].forEach(function (id) { delete r.s[id]; }); }); });
+    Object.keys(por).forEach(function (n) {
+      editarBase(n, function (r) {
+        por[n].forEach(function (t) { if (t.dias.length) r.s[t.id] = t.dias; else delete r.s[t.id]; });
+        if (por[n].some(function (t) { return t.dias.some(function (d) { return d > 10; }); })) r.c = 2;
+      });
+    });
+    return planGuardado(f0);
+  });
+}
+function cargarExcel() {
+  var R = ui.imp, c = cliSel(), f0 = FALLOSP; if (!R || ui.impb) return;
+  if (CLOUD && RP.falta) { toast('Falta correr el SQL 17 en Supabase para guardar las rutas'); return; }
+  ui.impb = true; render();
+  (R.ti.length ? ponerTiendas(R.ti) : Promise.resolve()).then(function () {
+    R.vend.forEach(function (v) { if (v.t && rutaDe(v.n, hoy()).t !== v.t) editarBase(v.n, function (r) { r.t = v.t; }); });
+    R.ma.forEach(function (m) { var y = S.cfg.marcas.filter(function (x) { return x.cliente === c && norm(x.n) === norm(m.n); })[0]; if (!y) S.cfg.marcas.push({ n: m.n, cat: m.cat, cliente: c, excepto: [] }); else { m.n = y.n; if (m.cat) y.cat = m.cat; } });
+    return CLOUD ? Nube.cfgSync() : null;
+  }).then(function () {
+    if (CLOUD && R.ma.some(function (m) { return !S.cfg.marcas.some(function (x) { return x.n === m.n && x.cliente === c && x._id; }); })) throw new Error('faltaron marcas');
+    var t = copia(metasCfg(c)), hay = false;
+    R.vend.forEach(function (v) { if (v.mes) { hay = true; t.vend = t.vend || {}; t.vend[claveV(v.n)] = Object.assign({}, t.vend[claveV(v.n)], { mes: v.mes }); } });
+    R.ma.forEach(function (m) { Object.keys(m.pr).forEach(function (cn) { hay = true; t.canal = t.canal || {}; var x = t.canal[cn] = Object.assign({}, canalCfg(c, cn), t.canal[cn]); x.sug = Object.assign({}, x.sug); delete x.sug[m.n]; x.sug[claveMarca(m.n)] = m.pr[cn]; }); });
+    if (!hay) return; S.cfg.metas = S.cfg.metas || {}; S.cfg.metas[c] = t; return CLOUD ? Nube.metasSet(c, t) : null;
+  }).then(function () { return planGuardado(f0); }).then(function () {
+    ui.impb = false; ui.imp = null; save(); render(); toast('Listo: ' + [R.ti.length ? tiendasTxt(R.ti.length) : '', R.ma.length ? plural(R.ma.length, 'marca', 'marcas') : '', R.vend.length ? plural(R.vend.length, 'vendedor', 'vendedores') : ''].filter(Boolean).join(', '));
+  }, function (e) { ui.impb = false; render(); toast('No se completó: ' + ((e && e.message) || 'sin conexión') + '. Vuelve a intentar, no se duplica nada.'); });
+}
+/* Formulario de una tienda, nueva o existente. La ruta de una existente se cambia en la pestaña Ruta */
+function tiendaBox() {
+  var x = ui.te, vs = vendsF(), op = function (l, v, n) { return (v ? '' : '<option value="">' + n + '</option>') + l.map(function (y) { return '<option' + (y === v ? ' selected' : '') + '>' + esc(y) + '</option>'; }).join(''); };
+  var ds = uniq(Object.keys(ZMAP).concat(TODOS.map(function (p) { return p.distrito; }).filter(Boolean))).sort(function (a, b) { return a.localeCompare(b, 'es'); }), cam = function (k, n, c) { return '<label>' + n + c.replace('@', 'data-te="' + k + '" class="txt"') + '</label>'; };
+  return '<h3>' + (x.id ? 'Editar tienda' : 'Nueva tienda') + '</h3><div class="tef">' + cam('nombre', 'Nombre', '<input @ value="' + esc(x.nombre) + '">') + cam('direccion', 'Dirección', '<input @ value="' + esc(x.direccion) + '">') + cam('distrito', 'Distrito', '<input @ list="dsl" autocomplete="off" value="' + esc(x.distrito) + '">') + '<datalist id="dsl">' + ds.map(function (d) { return '<option value="' + esc(d) + '">'; }).join('') + '</datalist>' +
+    cam('canal', 'Canal', '<select @>' + op(canales([cliSel()]), x.canal, 'Elegir canal') + '</select>') + (x.id ? '' : cam('vendedor', 'Vendedor', '<select @>' + op(vs.map(function (v) { return v.n; }), x.vendedor, 'Elegir vendedor') + '</select>') + (x.vendedor && rutaDe(x.vendedor, hoy()).t === 'Bolsa' ? '' : '<div class="ted"><span>Días de visita</span><div class="kz kzm">' + [1, 2, 3, 4, 5, 6].map(function (d) { var on = x.dias.indexOf(d) >= 0; return '<button data-act="tedia" data-v="' + d + '" aria-pressed="' + on + '"' + (on ? ' class="on"' : '') + '><small>' + DLET[d] + '</small></button>'; }).join('') + '</div></div>')) +
+    '</div>' + (x.err ? '<p class="err">' + esc(x.err) + '</p>' : '') + '<div class="fsv"><button class="btn" data-act="teok"' + (x.b ? ' disabled' : '') + '>Guardar</button><button class="out" data-act="teno">Cancelar</button></div>';
+}
+function guardarTienda() {
+  var x = ui.te, r, v0 = x.id ? null : x.vendedor; if (x.b) return;
+  if (x.id) { var v = vendsF()[0]; r = v ? revisarTienda(Object.assign({}, x, { vendedor: v.n, dias: [1] }), {}) : { mal: 'Esta cuenta no tiene vendedores' }; } else r = revisarTienda(x, {});
+  if (!r.mal && TODOS.some(function (p) { return p.id !== x.id && claveTienda(p.name, p.addr) === claveTienda(r.t.name, r.t.addr); })) r = { mal: 'Ya hay una tienda con ese nombre y esa dirección' };
+  if (!r.mal && !x.id && CLOUD && RP.falta) r = { mal: 'Falta correr el SQL 17 en Supabase para guardar la ruta' };
+  if (r.mal) { x.err = r.mal; render(); return; }
+  r.t.v = v0; if (x.id) r.t.id = x.id; x.err = ''; x.b = true; render();
+  ponerTiendas([r.t]).then(function () { ui.te = null; save(); render(); toast('Tienda guardada'); }, function (e) { x.b = false; x.err = (e && e.message) || 'No se pudo guardar'; render(); });
+}
 /* ---------- Tiendas y canales ---------- */
 if (!CLOUD) aplicarCanales();
 /* En modo local los cambios se guardan aparte de las tiendas de ejemplo */
@@ -1739,13 +1875,15 @@ function canales(cs) { return uniq([].concat.apply([], cs.map(canalesDe))).sort(
 function sinCanal(p) { var cs = ctasDe(p); return !p.cadena || canales(cs.length ? cs : habilitadas()).indexOf(p.cadena) < 0; }
 function canalesBox() {
   var ts = tiendasCta(), pend = ts.filter(sinCanal), q = norm(ui.canq || ''), cs = canales(cliSel() ? [cliSel()] : habilitadas());
+  if (cliSel() && ui.imp) return revisionBox(); if (cliSel() && ui.te) return tiendaBox();
   if (!pend.length) ui.canf = false;
   var l = (ui.canf ? pend : ts).filter(function (p) { return !q || norm(p.name + ' ' + p.distrito + ' ' + p.cadena).indexOf(q) >= 0; }), mx = ui.canm || 30;
-  return '<h3>Canales habilitados</h3>' + (cs.length ? '<div class="cns">' + cs.map(function (c) { return '<span>' + esc(c) + '<small>' + ts.filter(function (p) { return p.cadena === c; }).length + '</small></span>'; }).join('') + '</div>' : '') + '<p class="note cnn">' + (cs.length ? 'Para sumar un canal' : 'Todavía no tienes canales. Para habilitarlos') + ', contacta a tu asesor.</p>' +
+  return (cliSel() ? '<div class="tab3"><label class="btn"><input type="file" id="xlsf" accept=".xlsx,.xls" hidden>Cargar Excel</label><button class="btn g" data-act="tenue">Nueva tienda</button><a class="out" href="rutacheck-carga-inicial.xlsx" download>Descargar plantilla</a></div>' : '<p class="note">Para agregar tiendas, elige una cuenta arriba.</p>') +
+    '<h3>Canales habilitados</h3>' + (cs.length ? '<div class="cns">' + cs.map(function (c) { return '<span>' + esc(c) + '<small>' + ts.filter(function (p) { return p.cadena === c; }).length + '</small></span>'; }).join('') + '</div>' : '') + '<p class="note cnn">' + (cs.length ? 'Para sumar un canal' : 'Todavía no tienes canales. Para habilitarlos') + ', contacta a tu asesor.</p>' +
     '<h3>Canal de cada tienda</h3><div class="cnb"><input id="canq" class="txt" placeholder="Buscar tienda" aria-label="Buscar tienda" value="' + esc(ui.canq || '') + '" autocomplete="off">' + (pend.length ? '<button class="cnf' + (ui.canf ? ' on' : '') + '" data-act="canf" aria-pressed="' + !!ui.canf + '">Sin canal: ' + pend.length + '</button>' : '') + '</div>' +
     (l.slice(0, mx).map(function (p) {
       var esta = cs.indexOf(p.cadena) >= 0;
-      return '<div class="cnt"><b>' + esc(p.name) + '</b><span class="note">' + esc(p.distrito) + '</span><select data-canal="' + esc(p.id) + '" aria-label="Canal de ' + esc(p.name) + '"' + (sinCanal(p) ? ' class="no"' : '') + '><option value="">' + (p.cadena ? 'Sin canal' : 'Elegir canal') + '</option>' + (p.cadena && !esta ? '<option value="' + esc(p.cadena) + '" selected disabled>' + esc(p.cadena) + ' (no habilitado)</option>' : '') + cs.map(function (c) { return '<option' + (c === p.cadena ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>';
+      return '<div class="cnt"><b>' + (cliSel() ? '<button class="lnk" data-act="teed" data-id="' + esc(p.id) + '" aria-label="Editar ' + esc(p.name) + '">' + esc(p.name) + '</button>' : esc(p.name)) + '</b><span class="note">' + esc(p.distrito) + '</span><select data-canal="' + esc(p.id) + '" aria-label="Canal de ' + esc(p.name) + '"' + (sinCanal(p) ? ' class="no"' : '') + '><option value="">' + (p.cadena ? 'Sin canal' : 'Elegir canal') + '</option>' + (p.cadena && !esta ? '<option value="' + esc(p.cadena) + '" selected disabled>' + esc(p.cadena) + ' (no habilitado)</option>' : '') + cs.map(function (c) { return '<option' + (c === p.cadena ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>';
     }).join('') || '<p class="note">No hay tiendas con esa búsqueda.</p>') +
     (l.length > mx ? '<button class="out" style="margin-top:14px" data-act="canm">Ver más (' + (l.length - mx) + ')</button>' : '');
 }
@@ -1764,7 +1902,7 @@ function panelForm() {
     return ['c:' + c, c || 'Todas las tiendas', '', 'Lo que apagues no le sale al vendedor en estas tiendas.', TI];
   })).concat([
     ['venta', 'Venta y fotos', '', 'Lo que se le pide al vendedor en cada visita.', 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
-    ['canales', 'Tiendas', sinC ? sinC + ' sin canal' : '', 'Lo que elijas aquí sale en el Resumen y los reportes.', 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1']
+    ['canales', 'Tiendas', sinC ? sinC + ' sin canal' : '', 'Toca una tienda para editarla.', 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1']
   ]);
   var act = SEC.filter(function (x) { return x[0] === ui.fsec; })[0] || SEC[0];
   return '<div class="fm' + (ui.fsec ? ' abierta' : '') + '"><nav class="sm" aria-label="Secciones de Formularios">' + SEC.map(function (x, i) {
@@ -1908,7 +2046,7 @@ document.addEventListener('click', function (e) {
   var gt = e.target.closest('[data-gtab]');
   var fs = e.target.closest('[data-fsec]');
   if ((gt || fs) && !salirSeccion()) return;
-  if (fs) { ui.fsec = fs.dataset.fsec; ui.mapag = false; ui.ed = null; ui.q = ''; ui.nxOpen = false; ui.canf = false; ui.canq = ''; ui.canm = 0; render(); window.scrollTo(0, 0); return; }
+  if (fs) { ui.fsec = fs.dataset.fsec; ui.te = null; if (!ui.impb) ui.imp = null; ui.mapag = false; ui.ed = null; ui.q = ''; ui.nxOpen = false; ui.canf = false; ui.canq = ''; ui.canm = 0; render(); window.scrollTo(0, 0); return; }
   if (gt) { ui.fsec = ''; ui.ffsel = ''; ui.fmas = 0; if (ui.gtab === 'ruta' && gt.dataset.gtab === 'ruta') ui.rv = ''; ui.gtab = gt.dataset.gtab; ui.sel = null; ui.kx = null; render(); return; }
   var b = e.target.closest('[data-act]'); if (!b) return;
   ui.avisado = false;
@@ -2086,6 +2224,13 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'reintentar') { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('sb-') === 0) localStorage.removeItem(k); }); } catch (x) {} location.reload(); return; }
   else if (a === 'mapag') ui.mapag = true;
+  else if (a === 'impok') { cargarExcel(); return; }
+  else if (a === 'impno') ui.imp = null;
+  else if (a === 'tenue') ui.te = { nombre: '', direccion: '', distrito: '', canal: '', vendedor: vendsF().length === 1 ? vendsF()[0].n : '', dias: [], err: '' };
+  else if (a === 'teed') { var tp = pdvById(pid(b.dataset.id)); ui.te = { id: tp.id, nombre: tp.name, direccion: tp.addr, distrito: tp.distrito, canal: tp.cadena, dias: [], err: '' }; }
+  else if (a === 'tedia') { var td = +b.dataset.v, tl = ui.te.dias; if (tl.indexOf(td) >= 0) tl.splice(tl.indexOf(td), 1); else tl.push(td); }
+  else if (a === 'teok') { guardarTienda(); return; }
+  else if (a === 'teno') ui.te = null;
   else if (a === 'nxabrir') ui.nxOpen = true;
   else if (a === 'rvend') { ui.rv = b.dataset.n; render(); window.scrollTo(0, 0); return; }
   else if (a === 'rdia') { var dr = diaRuta().split('-'), nd = dkey(new Date(+dr[0], dr[1] - 1, +dr[2] + Number(b.dataset.v))); if (nd <= hoy()) ui.rd = nd === hoy() ? '' : nd; }
@@ -2101,10 +2246,13 @@ document.addEventListener('click', function (e) {
 
 document.addEventListener('change', function (e) {
   if (e.target.id === 'selcta') {
+    if (ui.impb) { e.target.value = ui.cliente; toast('Espera a que termine la carga'); return; }
     if (!salirSeccion()) { e.target.value = ui.cliente; return; }
-    ui.cliente = e.target.value; ui.f.marca = ''; ui.f.vend = ''; ui.sel = null; ui.kf = null; ui.kx = null; ui.ffsel = ''; ui.rpd = ''; ui.canf = false; ui.canq = ''; render(); if (!ui.cliente) window.scrollTo(0, 0); return;
+    ui.cliente = e.target.value; ui.f.marca = ''; ui.f.vend = ''; ui.sel = null; ui.kf = null; ui.kx = null; ui.te = null; ui.imp = null; ui.ffsel = ''; ui.rpd = ''; ui.canf = false; ui.canq = ''; render(); if (!ui.cliente) window.scrollTo(0, 0); return;
   }
   if (e.target.dataset && e.target.dataset.canal) { ponerCanal(TODOS.filter(function (p) { return String(p.id) === e.target.dataset.canal; })[0], e.target.value); return; }
+  if (e.target.id === 'xlsf') { elegirExcel(e.target.files[0]); e.target.value = ''; return; }
+  if (e.target.dataset && e.target.dataset.te) { ui.te[e.target.dataset.te] = e.target.value; if (e.target.dataset.te === 'vendedor') render(); return; }
   if (e.target.id === 'logoc') { subirLogo(e.target.files[0]); return; }
   var inp = e.target;
   if (inp.classList && inp.classList.contains('xin') && ui.draft) { render(); return; }
@@ -2147,6 +2295,7 @@ document.addEventListener('input', function (e) {
   if (t.dataset && t.dataset.cuota) { verSuma(t.dataset.cuota); return; }
   if (t.id === 'exq') { ui.q = t.value; var pos0 = t.selectionStart; render(); var q0 = document.getElementById('exq'); if (q0) { q0.focus(); try { q0.setSelectionRange(pos0, pos0); } catch (x) {} } return; }
   if (t.id === 'fq') { ui.fq = t.value; ui.ffsel = ''; var pf = t.selectionStart; render(); var q1 = document.getElementById('fq'); if (q1) { q1.focus(); try { q1.setSelectionRange(pf, pf); } catch (x) {} } return; }
+  if (t.dataset && t.dataset.te) { ui.te[t.dataset.te] = t.value; return; }
   if (t.id === 'kq') { ui.kx.q = t.value; document.getElementById('kli').innerHTML = listaAgregar(); return; }
   if (t.id === 'canq') { ui.canq = t.value; ui.canm = 0; var pc = t.selectionStart; render(); var q2 = document.getElementById('canq'); if (q2) { q2.focus(); try { q2.setSelectionRange(pc, pc); } catch (x) {} } return; }
   if (t.id === 'pmo') { if (ui.pm) ui.pm.o = t.value; return; }
