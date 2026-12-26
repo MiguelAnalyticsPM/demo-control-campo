@@ -88,13 +88,18 @@ var MEDX = ['cob', 'venta', 'disp', 'expo', 'precio'];
 /* Lo que se guarda en la columna medidas necesita el SQL 16; sin él se mide como antes */
 function medOk() { return !CLOUD || !!S.cfg.med; }
 function medirDe(c, canal) {
-  var x = (metasCfg(c).canal || {})[canal] || {}, on = Array.isArray(x.on) ? x.on : MEDC[canal] || MEDX;
+  var x = canalCfg(c, canal), on = Array.isArray(x.on) ? x.on : MEDC[canal] || MEDX;
   if (!medOk()) on = on.filter(function (k) { return MEDX.indexOf(k) >= 0; });
   return { on: on, meta: x.meta || {}, sug: x.sug || {}, propio: !!(x.on || MEDC[canal]) };
 }
+/* '' vale para todas las tiendas cuando la cuenta todavía no tiene canales */
+function canalCfg(c, canal) { var x = metasCfg(c).canal || {}; return x[canal] || x[''] || {}; }
+/* Objetivos (o), marcas (m) y datos (x) son de la cuenta; cada canal guarda en "sin" los que tiene apagados */
+function enCanal(t, it, canal) { var l = (canalCfg(it.cliente, canal).sin || {})[t] || []; return !it.off && l.indexOf(it.n) < 0 && !(it._id && l.indexOf(it._id) >= 0); }
+function enPunto(t, it, pid) { return (it.excepto || []).indexOf(pid) < 0 && enCanal(t, it, (pdvById(pid) || {}).cadena || ''); }
 function medirPto(p) { return medirDe(cliV(p.v) || (ctasDe(p)[0] || ''), p.cadena); }
 function claveMarca(k) { var m = S.cfg.marcas.filter(function (x) { return x.n === k; })[0]; return (m && m._id) || k; }
-function sugerido(M, k) { return M.on.indexOf('precio') >= 0 ? Number(M.sug[claveMarca(k)]) || 0 : 0; }
+function sugerido(M, k) { return M.on.indexOf('precio') >= 0 ? Number(M.sug[claveMarca(k)] || M.sug[k]) || 0 : 0; }
 /* Diferencia en soles con el precio sugerido, o null si no hay con qué comparar */
 function difPrecio(M, k, precio) { var g = sugerido(M, k), n = Number(precio); return g && n ? Math.round((n - g) * 100) / 100 : null; }
 function precioEs(d) { return d === null || d === undefined ? '' : d > 0 ? 'Por encima' : d < 0 ? 'Por debajo' : 'Igual'; }
@@ -125,7 +130,7 @@ function ejemploCanal(v, p) {
 }
 var TIPOS = ['Sí/No', 'Número', 'Texto corto', 'Elegir una opción', 'Foto'];
 function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objetivos : S.cfg.extras); }
-function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && (x.excepto || []).indexOf(pid) < 0 && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
+function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && enPunto('x', x, pid) && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
 function vcfg(c) { var v = ((S.cfg || {}).venta || {})[c] || {}; return { motivos: (v.motivos && v.motivos.length ? v.motivos : NOVENTA.slice(0, -1)), monto: v.monto !== false, unid: v.unid !== false, fotos: v.fotos !== false }; }
 var PERM0 = { analitica: true };
@@ -133,7 +138,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b54';
+var VERSION = '26-dic b55';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -156,9 +161,9 @@ function hhmm(ts) { return new Date(ts).toLocaleTimeString('es-PE', { hour: '2-d
 function el(html, wide) { $('#app').innerHTML = '<div class="app' + (wide ? ' wide' : '') + '">' + html + '</div>'; }
 function pdvById(id) { return TODOS.filter(function (p) { return p.id === id; })[0]; }
 function cerrada(id) { return S.hechas.indexOf(id) >= 0 || !!S.just[id]; }
-function marcas(pid) { return S.cfg.marcas.filter(function (m) { return m.cliente === miCli() && (m.excepto || []).indexOf(pid) < 0; }).map(function (m) { return { k: m.n, n: m.n }; }); }
+function marcas(pid) { return S.cfg.marcas.filter(function (m) { return m.cliente === miCli() && enPunto('m', m, pid); }).map(function (m) { return { k: m.n, n: m.n }; }); }
 function objetivosHtml(pid) {
-  return S.cfg.objetivos.filter(function (m) { return !m.off && m.cliente === miCli() && (m.excepto || []).indexOf(pid) < 0; }).map(function (m, i) { return (i + 1) + '. ' + esc(m.n); }).join('<br>');
+  return S.cfg.objetivos.filter(function (m) { return m.cliente === miCli() && enPunto('o', m, pid); }).map(function (m, i) { return (i + 1) + '. ' + esc(m.n); }).join('<br>');
 }
 /* Preguntas por marca que faltan. Si el producto no está en la tienda, el resto no se puede responder */
 function faltaMarca(d, k) {
@@ -1207,59 +1212,40 @@ function pasoFoto(d) {
   ui.ffsel = v.id; ui.ffi = i; render();
 }
 
-function cfgLista(t, lista) {
-  var ord = lista.map(function (m, i) { return i; });
-  if (t === 'm') ord.sort(function (x, y) { var cx = (lista[x].cat || '~').toLowerCase(), cy = (lista[y].cat || '~').toLowerCase(); return cx < cy ? -1 : (cx > cy ? 1 : x - y); });
-  var lastCat = null;
-  return ord.map(function (i) {
-    var m = lista[i];
-    if (cliSel() && m.cliente !== cliSel()) return '';
-    var hdr = '';
-    if (t === 'm' && (m.cat || 'Sin categoría') !== lastCat) { lastCat = m.cat || 'Sin categoría'; hdr = '<div class="note" style="margin:10px 0 2px"><b>' + esc(lastCat) + '</b></div>'; }
-    var ex = m.excepto || [], abierto = ui.exp === t + i;
-    var q = (ui.q || '').trim().toLowerCase();
-    var tags = ex.map(function (id) {
-      return '<button class="tag" data-act="expt" data-t="' + t + '" data-i="' + i + '" data-p="' + id + '" aria-label="Quitar excepción ' + esc(pdvById(id).name) + '">' + esc(pdvById(id).name) + ' ×</button>';
-    }).join('');
-    var res = q ? TODOS.filter(function (p) { return ex.indexOf(p.id) < 0 && (p.name + ' ' + p.addr).toLowerCase().indexOf(q) >= 0; }).slice(0, 5) : [];
+/* Objetivos, marcas o datos de la cuenta, con su interruptor para este canal */
+function cfgLista(t, canal) {
+  var lista = listaDe(t), cs = canales([cliSel()]), cat = function (i) { return (lista[i].cat || '~').toLowerCase(); }, a = t === 'm' ? 'a' : 'o', sug = canalCfg(cliSel(), canal).sug || {}, conP = t === 'm' && medirDe(cliSel(), canal).on.indexOf('precio') >= 0;
+  var ord = lista.map(function (m, i) { return i; }).filter(function (i) { return lista[i].cliente === cliSel(); });
+  if (t === 'm') ord.sort(function (x, y) { return cat(x).localeCompare(cat(y), 'es') || x - y; });
+  if (!ord.length) return '<p class="note" style="margin:14px 0">Todavía no hay ' + { o: 'objetivos', m: 'marcas', x: 'datos adicionales' }[t] + '.</p>';
+  return '<div class="med' + (conP ? '' : ' sinp') + '">' + (conP ? '<div class="mdr mdh"><span></span><span>Precio sugerido</span><span></span></div>' : '') + ord.map(function (i) {
+    var m = lista[i], on = enCanal(t, m, canal), n = cs.filter(function (c) { return enCanal(t, m, c); }).length, ex = m.excepto || [];
+    var donde = cs.length < 2 ? '' : on ? (n === cs.length ? 'En todos los canales' : n === 1 ? 'Solo en este canal' : 'También en ' + plural(n - 1, 'canal', 'canales')) : 'Apagad' + a + (n ? ' aquí. Está en ' + plural(n, 'canal', 'canales') : ' en todos los canales');
+    var sub = [t === 'm' ? m.cat : '', t === 'x' ? m.tipo + (m.alcance === 'marca' ? ' por marca' : '') + (m.obligatorio ? ', obligatorio' : '') : '', donde, ex.length ? 'Excepto en ' + plural(ex.length, 'tienda', 'tiendas') : ''].filter(Boolean).join(' · ');
     var ed = ui.ed && ui.ed.t === t && ui.ed.i === i ? ui.ed : null;
-    var edH = ed ? '<div class="box" style="margin-top:8px"><label class="fsel"><span>Nombre</span><input id="edn" class="txt" maxlength="80" style="text-transform:none;letter-spacing:0;font-weight:400" value="' + esc(ed.n) + '"></label>' +
-      (t === 'm' ? '<label class="fsel" style="margin-top:8px"><span>Categoría</span><input id="edc" class="txt" maxlength="60" list="cats" style="text-transform:none;letter-spacing:0;font-weight:400" value="' + esc(ed.cat || '') + '"></label>' : '') +
-      (t === 'x' ? '<div class="filters" style="margin:8px 0"><label class="fsel"><span>Tipo de dato</span><select data-ed="tipo">' + TIPOS.map(function (x) { return '<option' + (ed.tipo === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label><label class="fsel"><span>Se pregunta</span><select data-ed="alcance"><option value="marca"' + (ed.alcance === 'marca' ? ' selected' : '') + '>Por cada marca</option><option value="visita"' + (ed.alcance === 'visita' ? ' selected' : '') + '>Una vez por visita</option></select></label></div>' +
-        (ed.tipo === 'Elegir una opción' ? '<input id="edo" class="txt" style="margin-bottom:8px" placeholder="Opciones separadas por coma" value="' + esc(ed.ops) + '">' : '') +
-        '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-ed="obl"' + (ed.obl ? ' checked' : '') + '> Obligatorio</label>' +
-        (ed.tipo !== 'Foto' ? '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-ed="foto"' + (ed.foto ? ' checked' : '') + '> Permitir adjuntar una foto (opcional)</label>' : '') +
-        '<span class="note" style="display:block;margin-bottom:8px">Cambiar el nombre no modifica las respuestas ya guardadas.</span>' : '') +
-      '<div class="row"><button class="btn g" style="width:auto;padding:0 14px" data-act="edsave">Guardar cambios</button><button class="out" data-act="edcancel">Cancelar</button></div></div>' : '';
-    var det = abierto ? '<div style="margin-top:8px"><input id="exq" class="txt" placeholder="Buscar punto por nombre o dirección" value="' + esc(ui.q || '') + '" autocomplete="off">' +
-      (res.map(function (p) { return '<button class="li" style="min-height:48px;padding:8px 10px" data-act="expt" data-t="' + t + '" data-i="' + i + '" data-p="' + p.id + '"><span><b style="font-size:13px">' + esc(p.name) + '</b><span class="note">' + esc(p.addr) + '</span></span><span class="note">Agregar</span></button>'; }).join('') ||
-        (q ? '<span class="note">Sin resultados.</span>' : '<span class="note">Escribe para buscar. Solo se muestran los primeros 5 resultados.</span>')) +
-      (tags ? '<div class="chipsb" style="margin-top:8px">' + tags + '</div>' : '') + '</div>' : '';
-    return hdr + '<div class="item' + (i === 0 || hdr ? ' first' : '') + '"><div class="row"><span><b>' + esc(m.n) + '</b>' +
-      (function (sub) { sub = sub.replace(/ · $/, ''); return sub ? '<br><span class="note">' + sub + '</span>' : ''; })((m.cliente && !cliSel() ? esc(m.cliente) + ' · ' : '') + (t === 'x' ? (m.obligatorio ? 'obligatorio · ' : 'opcional · ') + (m.foto ? 'con foto opcional · ' : '') + esc(m.tipo) + (m.tipo === 'Elegir una opción' ? ' (' + esc((m.opciones || []).join(', ')) + ')' : '') + ' · ' + (m.alcance === 'marca' ? 'por marca' : 'una vez por visita') + ' · ' : '') + (ex.length ? 'Excepto en ' + ex.length + (ex.length === 1 ? ' punto' : ' puntos') : '')) + '</span>' +
-      '<span class="acts"><button class="out" data-act="edit" data-t="' + t + '" data-i="' + i + '">Editar</button><button class="out" data-act="exp" data-t="' + t + '" data-i="' + i + '" aria-expanded="' + abierto + '">Excepto en…</button>' +
-      '<button class="out" data-act="delcfg" data-t="' + t + '" data-i="' + i + '">Quitar</button></span></div>' + edH + det + '</div>';
-  }).join('');
+    return '<div class="mdr"><div class="mdn"><b>' + esc(m.n) + '</b><span class="note">' + esc(sub) + '</span><button class="lnk" data-act="edit" data-t="' + t + '" data-i="' + i + '" aria-expanded="' + !!ed + '" aria-label="Editar ' + esc(m.n) + '">Editar</button></div>' +
+      (conP ? '<span class="mdi"><i>S/</i><input data-sug="' + i + '" type="number" inputmode="decimal" step="0.01" min="0" placeholder="—" aria-label="Precio sugerido de ' + esc(m.n) + '" value="' + esc(sug[m._id] || sug[m.n] ? Number(sug[m._id] || sug[m.n]).toFixed(2) : '') + '"></span>' : '') +
+      '<input class="tg" type="checkbox" data-sw="' + t + '" data-i="' + i + '" aria-label="Pedir ' + esc(m.n) + ' en este canal"' + (on ? ' checked' : '') + '></div>' + (ed ? edicion(t, i, m, ed, canal) : '');
+  }).join('') + '</div>';
 }
-
-function filaObj(o) {
-  return '<div class="oi" data-n="' + esc(o.n) + '"><input class="ot" maxlength="120" placeholder="Escribe el objetivo" aria-label="Objetivo" value="' + esc(o.n) + '"><input class="tg" type="checkbox" aria-label="Mostrar al vendedor"' + (o.off ? '' : ' checked') + '><button class="ox" data-act="objdel" aria-label="Quitar objetivo">×</button></div>';
+/* Panel de edición: nombre y detalles, tiendas donde no va, y quitar de la cuenta */
+function edicion(t, i, m, ed, canal) {
+  var ex = m.excepto || [], q = norm((ui.q || '').trim()), at = ' data-t="' + t + '" data-i="' + i + '"';
+  var res = q ? tiendasCta().filter(function (p) { return (!canal || p.cadena === canal) && ex.indexOf(p.id) < 0 && norm(p.name + ' ' + p.addr).indexOf(q) >= 0; }).slice(0, 5) : [];
+  return '<div class="edp"><label class="fsel"><span>Nombre</span><input id="edn" class="txt" maxlength="120" value="' + esc(ed.n) + '"></label>' +
+    (t === 'm' ? '<label class="fsel"><span>Categoría</span><input id="edc" class="txt" maxlength="60" list="cats" value="' + esc(ed.cat || '') + '"></label>' : '') +
+    (t === 'x' ? '<div class="filters"><label class="fsel"><span>Tipo de dato</span><select data-ed="tipo">' + TIPOS.map(function (x) { return '<option' + (ed.tipo === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label><label class="fsel"><span>Se pregunta</span><select data-ed="alcance"><option value="marca"' + (ed.alcance === 'marca' ? ' selected' : '') + '>Por cada marca</option><option value="visita"' + (ed.alcance === 'visita' ? ' selected' : '') + '>Una vez por visita</option></select></label></div>' +
+      (ed.tipo === 'Elegir una opción' ? '<input id="edo" class="txt" placeholder="Opciones separadas por coma" value="' + esc(ed.ops) + '">' : '') +
+      '<label class="ck"><input type="checkbox" data-ed="obl"' + (ed.obl ? ' checked' : '') + '> Obligatorio</label>' +
+      (ed.tipo !== 'Foto' ? '<label class="ck"><input type="checkbox" data-ed="foto"' + (ed.foto ? ' checked' : '') + '> Permitir adjuntar una foto</label>' : '') : '') +
+    '<label class="fsel"><span>No pedir en estas tiendas</span><input id="exq" class="txt" placeholder="Buscar tienda" value="' + esc(ui.q || '') + '" autocomplete="off"></label>' +
+    (res.map(function (p) { return '<button class="li" style="min-height:48px;padding:8px 10px" data-act="expt"' + at + ' data-p="' + p.id + '"><span><b style="font-size:13px">' + esc(p.name) + '</b><span class="note">' + esc(p.addr) + '</span></span><span class="note">Agregar</span></button>'; }).join('') || (q ? '<span class="note">Sin resultados.</span>' : '')) +
+    (ex.length ? '<div class="chipsb">' + ex.map(function (id) { var nm = (pdvById(id) || {}).name || 'Tienda'; return '<button class="tag" data-act="expt"' + at + ' data-p="' + id + '" aria-label="Quitar excepción ' + esc(nm) + '">' + esc(nm) + ' ×</button>'; }).join('') + '</div>' : '') +
+    '<div class="edb"><button class="btn" data-act="edsave">Guardar cambios</button><button class="out" data-act="edcancel">Cancelar</button><button class="out del" data-act="delcfg"' + at + '>Quitar de la cuenta</button></div></div>';
 }
-/* Agregar y quitar cambian solo la lista en pantalla; recién se guarda con el botón */
-function agregarObj(ci) {
-  var l = document.getElementById('objl_' + ci); l.insertAdjacentHTML('beforeend', filaObj({ n: '' })); l.dataset.cambio = '1';
-  l.lastElementChild.querySelector('.ot').focus();
-}
-function objBox() {
-  var cs = cliSel() ? [cliSel()] : S.cfg.clientes;
-  return cs.map(function (c) {
-    var ci = S.cfg.clientes.indexOf(c), obs = S.cfg.objetivos.filter(function (x) { return x.cliente === c; });
-    var ex = obs.filter(function (x) { return (x.excepto || []).length; }).length;
-    return (cs.length > 1 ? '<div class="note" style="margin-top:8px"><b>' + esc(c) + '</b></div>' : '') +
-      '<div class="ol" id="objl_' + ci + '">' + obs.map(filaObj).join('') + '</div><button class="oadd" data-act="objadd" data-i="' + ci + '">+ Agregar objetivo</button>' +
-      '<div class="fsv"><button class="btn" data-act="objsave" data-c="' + esc(c) + '">Guardar</button><button class="out" data-act="objex" data-c="' + esc(c) + '">Excepciones por punto' + (ex ? ' (' + ex + ')' : '') + '</button></div>' +
-      (ui.objOpen === c ? '<div style="margin-top:8px">' + cfgLista('o', S.cfg.objetivos) + '</div>' : '');
-  }).join('');
+function todosChk(on) { return canales([cliSel()]).length > 1 ? '<label class="ck"><input type="checkbox" id="atodos"' + (on ? ' checked' : '') + '> Ponerlo también en los demás canales</label>' : ''; }
+function objBox(canal) {
+  return cfgLista('o', canal) + '<div class="nmk un"><input id="no" class="txt" maxlength="120" placeholder="Nuevo objetivo" aria-label="Nuevo objetivo"><button class="btn" data-act="addobj">Agregar</button></div>' + todosChk(false);
 }
 
 function ventaBox() {
@@ -1297,37 +1283,78 @@ function guardarMetas(c) {
   if (CLOUD) Nube.metasSet(c, o).then(listo, function (e) { toast(e.message); }); else listo();
 }
 /* ---------- Qué se mide en cada canal ---------- */
-function canalMed() { var cs = canales([cliSel()]); return cs.indexOf(ui.mcan) >= 0 ? ui.mcan : cs[0]; }
+function canalMed() { var cs = canales([cliSel()]), k = (ui.fsec || '').indexOf('c:') === 0 ? ui.fsec.slice(2) : null; return cs.indexOf(k) >= 0 ? k : cs[0] || ''; }
 function chipsCanal(l, on, at) { return '<div class="cnh">' + l.map(function (c) { return '<button ' + at + '="' + esc(c) + '"' + (c === on ? ' class="on" aria-pressed="true"' : '') + '>' + esc(c || 'Todos') + '</button>'; }).join('') + '</div>'; }
 function medirBox() {
-  if (!cliSel()) return '<p class="note">Elige una cuenta arriba para configurar sus canales.</p>';
-  var cs = canales([cliSel()]), c = canalMed(); if (!c) return '<p class="note">Todavía no tienes canales. Para habilitarlos, contacta a tu asesor.</p>';
-  var M = medirDe(cliSel(), c), ms = marcasCli(), lista = MEDS.filter(function (x) { return medOk() || MEDX.indexOf(x[0]) >= 0; });
+  var M = medirDe(cliSel(), canalMed()), lista = MEDS.filter(function (x) { return medOk() || MEDX.indexOf(x[0]) >= 0; });
   /* Primero lo que está prendido, como lo verá el vendedor */
   lista = M.on.map(function (k) { return lista.filter(function (x) { return x[0] === k; })[0]; }).filter(Boolean).concat(lista.filter(function (x) { return M.on.indexOf(x[0]) < 0; }));
-  return chipsCanal(cs, c, 'data-mcan') + (medOk() ? '' : '<p class="err">Falta correr el SQL 16 en Supabase para medir todo lo demás.</p>') +
+  return (medOk() ? '' : '<p class="err">Falta correr el SQL 16 en Supabase para medir todo lo demás.</p>') +
     '<div class="med"><div class="mdr mdh"><span></span><span>Meta</span><span></span></div>' + lista.map(function (x) {
       var on = M.on.indexOf(x[0]) >= 0;
       return '<div class="mdr"><label for="md_' + x[0] + '"><b>' + x[1] + '</b><span class="note">' + x[2] + '</span></label><span class="mdi">' + (x[3] === 'S/' ? '<i>S/</i>' : '') + '<input id="md_' + x[0] + '" type="number" inputmode="numeric" min="1" placeholder="—" aria-label="Meta de ' + x[1] + '" value="' + esc(M.meta[x[0]] || '') + '">' + (x[3] === 'S/' ? '' : '<i>' + x[3] + '</i>') + '</span><input class="tg" type="checkbox" id="mn_' + x[0] + '" aria-label="Medir ' + x[1] + '"' + (on ? ' checked' : '') + '></div>' +
-        (x[0] === 'precio' && ms.length ? '<div class="mds"><span class="note">Precio sugerido por marca. Avisa si la tienda está por debajo o por encima.</span>' + ms.map(function (m, i) { return '<label><span>' + esc(m.n) + '</span><span class="mdi"><i>S/</i><input id="sg_' + i + '" type="number" inputmode="decimal" step="0.01" min="0" placeholder="—" value="' + esc(M.sug[m._id || m.n] || '') + '"></span></label>'; }).join('') + '</div>' : '');
+        (x[0] === 'precio' ? '<p class="note mds">El precio sugerido se pone en Marcas.</p>' : '');
     }).join('') + '</div><div class="fsv"><button class="btn" data-act="medsave">Guardar</button></div>';
 }
 function guardarMedir() {
-  var c = cliSel(), canal = canalMed(), o = { on: [], meta: {}, sug: {} }, mal = '', antes = medirDe(c, canal).on, g = function (id) { return document.getElementById(id); };
+  var c = cliSel(), canal = canalMed(), ya = canalCfg(c, canal), o = { on: [], meta: {}, sug: ya.sug || {}, sin: ya.sin || {} }, mal = '', antes = medirDe(c, canal).on, g = function (id) { return document.getElementById(id); };
   var lee = function (id) { var e = g(id), t = e ? e.value.trim() : ''; return !t && !(e && e.validity && e.validity.badInput) ? 0 : Number(t) > 0 ? Number(t) : NaN; };
   MEDS.forEach(function (x) {
     if (!g('mn_' + x[0])) return;
     if (g('mn_' + x[0]).checked) o.on.push(x[0]);
     var n = lee('md_' + x[0]); if (n !== n || (x[3] === '%' && n > 100)) mal = mal || x[1] + ': escribe un número ' + (x[3] === '%' ? 'del 1 al 100' : 'mayor que 0'); else if (n) o.meta[x[0]] = Math.round(n) || 1;
   });
-  marcasCli().forEach(function (m, i) { var n = lee('sg_' + i); if (n !== n) mal = mal || 'Precio sugerido de ' + m.n + ': escribe un número mayor que 0'; else if (n) o.sug[m._id || m.n] = Math.round(n * 100) / 100; });
   if (!o.on.length) mal = mal || 'Deja prendida al menos una';
   if (mal) { toast(mal); return; }
   /* Conserva el orden que ya tenían y deja lo nuevo al final */
   o.on = antes.filter(function (k) { return o.on.indexOf(k) >= 0; }).concat(o.on.filter(function (k) { return antes.indexOf(k) < 0; }));
-  var t = copia(metasCfg(c)); t.canal = t.canal || {}; t.canal[canal] = o;
-  var listo = function () { S.cfg.metas = S.cfg.metas || {}; S.cfg.metas[c] = t; save(); render(); toast('Guardado para ' + canal); };
-  if (CLOUD) Nube.metasSet(c, t).then(listo, function (e) { toast(e.message); }); else listo();
+  cambiarCanal(c, function (cn) { cn[canal] = o; }, 'Guardado');
+}
+/* Cambia la configuración por canal: se ve al instante y se sube en orden. Si falla, vuelve a lo que había */
+var subida = Promise.resolve();
+function cambiarCanal(c, fn, msj, quieto) {
+  var antes = metasCfg(c), t = copia(antes); t.canal = t.canal || {}; fn(t.canal);
+  S.cfg.metas = S.cfg.metas || {}; S.cfg.metas[c] = t; save(); if (!quieto) render();
+  if (!CLOUD) { toast(msj); return; }
+  subida = subida.then(function () { return Nube.metasSet(c, S.cfg.metas[c]); }).then(function () { toast(msj); }, function (e) { S.cfg.metas[c] = antes; save(); render(); toast(e.message); });
+}
+function sinDe(cn, canal, t) { var x = cn[canal] = cn[canal] || {}; x.sin = x.sin || {}; return (x.sin[t] = x.sin[t] || []); }
+function sinPoner(cn, canal, t, it, on) {
+  var l = sinDe(cn, canal, t).filter(function (k) { return k !== it.n && k !== it._id; }); if (!on) l.push(it._id || it.n); cn[canal].sin[t] = l;
+}
+function prenderEn(t, it, canal, on) {
+  var cs = canales([it.cliente]), apagado = it.off; if (!cs.length) cs = [''];
+  /* Un objetivo apagado en toda la cuenta se prende solo en este canal */
+  if (apagado && on) it.off = false;
+  cambiarCanal(it.cliente, function (cn) { if (apagado && on) cs.forEach(function (k) { sinPoner(cn, k, t, it, false); }); sinPoner(cn, canal, t, it, on); }, on ? 'Prendido' : 'Apagado');
+}
+/* Lo nuevo queda prendido aquí y, si no se marcó "también en los demás", apagado en el resto */
+function agregarEn(t, it, todos) {
+  var canal = canalMed(), otros = canales([it.cliente]).filter(function (k) { return k !== canal; }); listaDe(t).push(it); save();
+  cambiarCanal(it.cliente, function (cn) { Object.keys(cn).concat(otros).forEach(function (k) { sinPoner(cn, k, t, it, todos || k === canal); }); }, 'Agregado');
+}
+/* Lo que se guardó con el nombre, porque aún no tenía código, sigue al nuevo nombre. Con nuevo vacío se borra */
+function renombrarEn(t, it, nuevo) {
+  var usa = Object.keys(metasCfg(it.cliente).canal || {}).some(function (k) { var x = metasCfg(it.cliente).canal[k]; return (((x.sin || {})[t] || []).indexOf(it.n) >= 0) || (t === 'm' && x.sug && it.n in x.sug); });
+  if (!usa) return;
+  cambiarCanal(it.cliente, function (cn) {
+    Object.keys(cn).forEach(function (k) {
+      var x = cn[k], l = (x.sin || {})[t]; if (l && l.indexOf(it.n) >= 0) { l.splice(l.indexOf(it.n), 1); if (nuevo) l.push(it._id || nuevo); }
+      if (t === 'm' && x.sug && it.n in x.sug) { if (nuevo) x.sug[it._id || nuevo] = x.sug[it.n]; delete x.sug[it.n]; }
+    });
+  }, 'Cambios guardados', true);
+}
+function guardarSugerido(e) {
+  var m = S.cfg.marcas[+e.dataset.sug], canal = canalMed(), t = e.value.trim(), n = Number(t), mal = e.validity && e.validity.badInput;
+  if (mal || (t && !(n > 0))) { toast('Escribe un precio mayor que 0'); return; }
+  e.defaultValue = e.value;
+  cambiarCanal(m.cliente, function (cn) { var x = cn[canal] = cn[canal] || {}; x.sug = x.sug || {}; delete x.sug[m.n]; delete x.sug[m._id]; if (t) x.sug[m._id || m.n] = Math.round(n * 100) / 100; }, 'Precio guardado', true);
+}
+var MTABS = [['med', 'Métricas'], ['obj', 'Objetivos'], ['mar', 'Marcas'], ['dat', 'Datos']];
+function canalBox() {
+  if (!cliSel()) return '<p class="note">Elige una cuenta arriba para configurar sus canales.</p>';
+  var canal = canalMed(), t = ui.mtab || 'med';
+  return '<div class="cnh mtb">' + MTABS.map(function (x) { return '<button data-mtab="' + x[0] + '"' + (x[0] === t ? ' class="on" aria-pressed="true"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' + (t === 'obj' ? objBox(canal) : t === 'mar' ? marcasBox(canal) : t === 'dat' ? datosBox(canal) : medirBox());
 }
 
 /* ---------- Tiendas y canales ---------- */
@@ -1362,30 +1389,26 @@ function ponerCanal(p, c) {
   Nube.canalSet(p.id, c).then(listo, function (e) { render(); toast(e.message); });
 }
 function panelForm() {
-  var mias = function (l) { return l.filter(function (x) { return !cliSel() || x.cliente === cliSel(); }).length; };
   var nm = (cliSel() ? [cliSel()] : S.cfg.clientes).reduce(function (t, c) { return t + METAS.filter(function (x) { return metaOn(c, x[0]); }).length; }, 0);
-  var no = mias(S.cfg.objetivos.filter(function (o) { return !o.off; })), nk = mias(S.cfg.marcas), nx = mias(S.cfg.extras), ts = tiendasCta(), sinC = ts.filter(sinCanal).length;
-  var SEC = [
-    ['medir', 'Qué se mide por canal', cliSel() ? plural(canales([cliSel()]).length, 'canal', 'canales') : 'Por cuenta', 'Lo que apagues no le sale al vendedor ni al Resumen de ese canal.', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
-    ['obj', 'Objetivos', no ? plural(no, 'activo', 'activos') : 'Ninguno activo', 'Lo que el vendedor ve al abrir la tienda. Lo que apagues no le sale.', 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2'],
+  var ts = tiendasCta(), sinC = ts.filter(sinCanal).length, cs = cliSel() ? canales([cliSel()]) : [], TI = 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6';
+  var enC = function (t, c) { return listaDe(t).filter(function (x) { return x.cliente === cliSel() && enCanal(t, x, c); }).length; };
+  var SEC = (!cliSel() ? [['c:', 'Canales', 'Por cuenta', '', TI]] : (cs.length ? cs : ['']).map(function (c) {
+    return ['c:' + c, c || 'Todas las tiendas', plural(medirDe(cliSel(), c).on.length, 'métrica', 'métricas') + ', ' + plural(enC('m', c), 'marca', 'marcas'), 'Lo que apagues no le sale al vendedor en estas tiendas.', TI];
+  })).concat([
     ['metas', 'Metas generales', nm ? plural(nm, 'activa', 'activas') : 'Ninguna activa', 'Lo que apagues no sale en los reportes. Sin número, sale sin color.', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
     ['venta', 'Venta y fotos', cliSel() ? plural(vcfg(cliSel()).motivos.length, 'motivo', 'motivos') + ' de no venta' : 'Por cuenta', 'Lo que se le pide al vendedor en cada visita.', 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
-    ['marcas', 'Marcas', nk ? plural(nk, 'marca', 'marcas') : 'Sin marcas', 'Las que se revisan en cada tienda.', 'M4 12V4h8l8 8-8 8zM8 8h.01'],
-    ['datos', 'Datos adicionales', nx ? plural(nx, 'dato', 'datos') : 'Ninguno todavía', 'Algo propio de tu cuenta, por ejemplo material POP o frentes en góndola.', 'M12 5v14M5 12h14'],
-    ['canales', 'Tiendas y canales', ts.length && !sinC ? plural(canales(cliSel() ? [cliSel()] : habilitadas()).length, 'canal', 'canales') : sinC ? plural(sinC, 'tienda sin canal', 'tiendas sin canal') : 'Sin tiendas', 'El canal de cada tienda es el que sale en el Resumen y los reportes.', 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6']
-  ];
+    ['canales', 'Tiendas y canales', sinC ? plural(sinC, 'tienda sin canal', 'tiendas sin canal') : ts.length ? plural(ts.length, 'tienda', 'tiendas') : 'Sin tiendas', 'El canal de cada tienda es el que sale en el Resumen y los reportes.', 'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1']
+  ]);
   var act = SEC.filter(function (x) { return x[0] === ui.fsec; })[0] || SEC[0];
-  return '<div class="fm' + (ui.fsec ? ' abierta' : '') + '"><nav class="sm" aria-label="Secciones de Formularios">' + SEC.map(function (x) {
-    return '<button class="si' + (x === act ? ' on' : '') + '" data-fsec="' + x[0] + '"' + (x === act ? ' aria-current="true"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + x[4] + '"/></svg><span><b>' + x[1] + '</b><span class="note">' + x[2] + '</span></span><i aria-hidden="true">›</i></button>';
+  return '<div class="fm' + (ui.fsec ? ' abierta' : '') + '"><nav class="sm" aria-label="Secciones de Formularios">' + SEC.map(function (x, i) {
+    return (i === 0 ? '<p class="smg">Por canal</p>' : x[0] === 'metas' ? '<p class="smg">Para toda la cuenta</p>' : '') + '<button class="si' + (x === act ? ' on' : '') + '" data-fsec="' + x[0] + '"' + (x === act ? ' aria-current="true"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + x[4] + '"/></svg><span><b>' + x[1] + '</b><span class="note">' + x[2] + '</span></span><i aria-hidden="true">›</i></button>';
   }).join('') + '</nav><div class="box fp"><button class="back" data-fsec="">‹ Formularios</button><h2>' + act[1] + '</h2><p class="note">' + act[3] + '</p>' + secForm(act[0]) + '</div></div>';
 }
 function secForm(k) {
-  if (k === 'medir') return medirBox();
-  if (k === 'obj') return objBox();
+  if (k.indexOf('c:') === 0) return canalBox();
   if (k === 'metas') return metasBox();
   if (k === 'venta') return ventaBox();
-  if (k === 'canales') return canalesBox();
-  return k === 'marcas' ? marcasBox() : datosBox();
+  return canalesBox();
 }
 /* true si en la sección abierta hay algo escrito que todavía no se guardó */
 function sinGuardar() {
@@ -1395,21 +1418,22 @@ function salirSeccion() {
   if (!sinGuardar() || ui.avisado) { ui.avisado = false; return true; }
   ui.avisado = true; toast('Hay cambios sin guardar. Guarda, o toca otra vez para descartarlos.'); return false;
 }
-function marcasBox() {
+function marcasBox(canal) {
   var cats = uniq(S.cfg.marcas.map(function (m) { return m.cat; }).filter(Boolean));
-  return cfgLista('m', S.cfg.marcas) +
+  return cfgLista('m', canal) +
     '<datalist id="cats">' + cats.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>' +
-    '<div class="nmk"><input id="nmcat" class="txt" list="cats" placeholder="Categoría" aria-label="Categoría"><input id="nm" class="txt" placeholder="Marca" aria-label="Marca"><button class="btn" data-act="addmarca">Agregar</button></div>';
+    '<div class="nmk"><input id="nmcat" class="txt" list="cats" placeholder="Categoría" aria-label="Categoría"><input id="nm" class="txt" placeholder="Marca" aria-label="Marca"><button class="btn" data-act="addmarca">Agregar</button></div>' + todosChk(true);
 }
-function datosBox() {
-  return cfgLista('x', S.cfg.extras) +
+function datosBox(canal) {
+  return cfgLista('x', canal) +
     (ui.nxOpen ? '' : '<div class="fsv"><button class="btn" data-act="nxabrir">Agregar dato</button></div>') + (ui.nxOpen ? '<div class="nx"><input id="xn" class="txt" placeholder="¿Qué quieres relevar?" value="' + esc(ui.nx.n) + '">' +
     '<div class="filters" style="margin:8px 0"><label class="fsel"><span>Tipo de dato</span><select data-nx="tipo">' + TIPOS.map(function (x) { return '<option' + (ui.nx.tipo === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>' +
     '<label class="fsel"><span>Se pregunta</span><select data-nx="alcance"><option value="marca"' + (ui.nx.alcance === 'marca' ? ' selected' : '') + '>Por cada marca</option><option value="visita"' + (ui.nx.alcance === 'visita' ? ' selected' : '') + '>Una vez por visita</option></select></label></div>' +
-    '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-nx="obl"' + (ui.nx.obl ? ' checked' : '') + '> Obligatorio: el vendedor no puede registrar la salida sin completarlo</label>' +
-    (ui.nx.tipo !== 'Foto' ? '<label class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-nx="foto"' + (ui.nx.foto ? ' checked' : '') + '> Permitir adjuntar una foto (opcional)</label>' : '') +
+    '<label class="ck"><input type="checkbox" data-nx="obl"' + (ui.nx.obl ? ' checked' : '') + '> Obligatorio: el vendedor no puede registrar la salida sin completarlo</label>' +
+    (ui.nx.tipo !== 'Foto' ? '<label class="ck"><input type="checkbox" data-nx="foto"' + (ui.nx.foto ? ' checked' : '') + '> Permitir adjuntar una foto (opcional)</label>' : '') +
     (ui.nx.tipo === 'Elegir una opción' ? '<input id="xo" class="txt" style="margin-bottom:8px" placeholder="Opciones separadas por coma, por ejemplo: Alta, Media, Baja" value="' + esc(ui.nx.ops) + '">' : '') +
-    '<button class="btn" data-act="addx">Agregar dato</button></div>' : '');
+    (canales([cliSel()]).length > 1 ? '<label class="ck"><input type="checkbox" data-nx="todos"' + (ui.nx.todos ? ' checked' : '') + '> Ponerlo también en los demás canales</label>' : '') +
+    '<button class="btn" style="margin-top:10px" data-act="addx">Agregar dato</button></div>' : '');
 }
 
 /* Cifras de una cuenta (o de todas con '*') sin cambiar la que está abierta */
@@ -1510,12 +1534,12 @@ document.addEventListener('click', function (e) {
     var movil = window.innerWidth <= 700, abre = !!ff.dataset.ffsel, vuelve = ui.ffy || 0; if (movil && abre) ui.ffy = window.scrollY;
     ui.ffsel = ff.dataset.ffsel; ui.ffi = 0; render(); if (movil) window.scrollTo(0, abre ? 0 : vuelve); return;
   }
-  var mc = e.target.closest('[data-mcan]');
-  if (mc) { if (salirSeccion()) { ui.mcan = mc.dataset.mcan; render(); } return; }
+  var mc = e.target.closest('[data-mtab]');
+  if (mc) { if (salirSeccion()) { ui.mtab = mc.dataset.mtab; ui.ed = null; ui.nxOpen = false; ui.q = ''; render(); } return; }
   var gt = e.target.closest('[data-gtab]');
   var fs = e.target.closest('[data-fsec]');
   if ((gt || fs) && !salirSeccion()) return;
-  if (fs) { ui.fsec = fs.dataset.fsec; ui.ed = null; ui.exp = null; ui.nxOpen = false; ui.canf = false; ui.canq = ''; ui.canm = 0; render(); window.scrollTo(0, 0); return; }
+  if (fs) { ui.fsec = fs.dataset.fsec; ui.ed = null; ui.q = ''; ui.nxOpen = false; ui.canf = false; ui.canq = ''; ui.canm = 0; render(); window.scrollTo(0, 0); return; }
   if (gt) { ui.fsec = ''; ui.ffsel = ''; ui.fmas = 0; if (ui.gtab === 'ruta' && gt.dataset.gtab === 'ruta') ui.rv = ''; ui.gtab = gt.dataset.gtab; ui.sel = null; render(); return; }
   var b = e.target.closest('[data-act]'); if (!b) return;
   ui.avisado = false;
@@ -1559,8 +1583,8 @@ document.addEventListener('click', function (e) {
     if (!nm2) { toast('Escribe qué quieres relevar'); return; }
     if (S.cfg.extras.some(function (x) { return x.n === nm2 && x.cliente === (cliSel() || S.cfg.clientes[0]); })) { toast('Ya existe'); return; }
     if (nx.tipo === 'Elegir una opción' && ops2.length < 2) { toast('Escribe al menos 2 opciones, separadas por coma'); return; }
-    S.cfg.extras.push({ n: nm2, cliente: cliSel() || S.cfg.clientes[0], tipo: nx.tipo, alcance: nx.alcance, opciones: nx.tipo === 'Elegir una opción' ? ops2 : [], foto: !!nx.foto && nx.tipo !== 'Foto', obligatorio: !!nx.obl, excepto: [] });
-    ui.nxOpen = false; ui.nx = { n: '', tipo: nx.tipo, alcance: nx.alcance, ops: '', foto: nx.foto, obl: nx.obl }; save(); toast('Dato adicional agregado');
+    agregarEn('x', { n: nm2, cliente: cliSel() || S.cfg.clientes[0], tipo: nx.tipo, alcance: nx.alcance, opciones: nx.tipo === 'Elegir una opción' ? ops2 : [], foto: !!nx.foto && nx.tipo !== 'Foto', obligatorio: !!nx.obl, excepto: [] }, nx.todos);
+    ui.nxOpen = false; ui.nx = { n: '', tipo: nx.tipo, alcance: nx.alcance, ops: '', foto: nx.foto, obl: nx.obl, todos: nx.todos };
   }
   else if (a === 'marca') ui.marca = b.dataset.v;
   else if (a === 'mans') { var mr = d.marcas[ui.marca] = d.marcas[ui.marca] || {}, mk0 = b.dataset.k; /* tocar otra vez quita la respuesta */ if (mr[mk0] === b.dataset.v) delete mr[mk0]; else mr[mk0] = b.dataset.v; if (!Object.keys(mr).some(function (x) { return x !== 'extra' ? mr[x] !== '' : Object.keys(mr.extra || {}).length; })) delete d.marcas[ui.marca]; }
@@ -1612,18 +1636,19 @@ document.addEventListener('click', function (e) {
     var inp = document.getElementById(a === 'addmarca' ? 'nm' : 'no'), v = inp.value.trim();
     var lista = a === 'addmarca' ? S.cfg.marcas : S.cfg.objetivos;
     if (!v) { toast('Escribe un nombre primero'); return; }
-    if (lista.some(function (x) { return x.n === v && (a === 'addmarca' || x.cliente === (cliSel() || S.cfg.clientes[0])); })) { toast('Ya existe'); return; }
+    if (lista.some(function (x) { return x.n === v && (a === 'addmarca' || x.cliente === (cliSel() || S.cfg.clientes[0])); })) { toast('Ya existe. Préndelo en la lista'); return; }
     var cat0 = a === 'addmarca' ? ((document.getElementById('nmcat') || {}).value || '').trim() : '';
-    lista.push(a === 'addmarca' ? { n: v, cat: cat0, cliente: cliSel() || S.cfg.clientes[0], excepto: [] } : { n: v, cliente: cliSel() || S.cfg.clientes[0], excepto: [] }); save(); toast('Agregado');
+    agregarEn(a === 'addmarca' ? 'm' : 'o', a === 'addmarca' ? { n: v, cat: cat0, cliente: cliSel() || S.cfg.clientes[0], excepto: [] } : { n: v, cliente: cliSel() || S.cfg.clientes[0], excepto: [] }, (document.getElementById('atodos') || {}).checked);
   }
   else if (a === 'delcfg') {
     var l2 = listaDe(b.dataset.t);
     if (b.dataset.t === 'm' && l2.length <= 1) { toast('Debe quedar al menos una marca'); return; }
-    l2.splice(+b.dataset.i, 1); save(); toast('Quitado');
+    if (!b.dataset.seguro) { b.dataset.seguro = '1'; b.textContent = 'Sí, quitar de todos los canales'; return; }
+    renombrarEn(b.dataset.t, l2[+b.dataset.i], ''); l2.splice(+b.dataset.i, 1); ui.ed = null; save(); toast('Quitado');
   }
   else if (a === 'edit') {
     var eit = listaDe(b.dataset.t)[+b.dataset.i], same = ui.ed && ui.ed.t === b.dataset.t && ui.ed.i === +b.dataset.i;
-    ui.ed = same ? null : { t: b.dataset.t, i: +b.dataset.i, n: eit.n, tipo: eit.tipo || 'Sí/No', alcance: eit.alcance || 'marca', ops: (eit.opciones || []).join(', '), foto: !!eit.foto, obl: !!eit.obligatorio, cat: eit.cat || '' };
+    ui.q = ''; ui.ed = same ? null : { t: b.dataset.t, i: +b.dataset.i, n: eit.n, tipo: eit.tipo || 'Sí/No', alcance: eit.alcance || 'marca', ops: (eit.opciones || []).join(', '), foto: !!eit.foto, obl: !!eit.obligatorio, cat: eit.cat || '' };
   }
   else if (a === 'edcancel') ui.ed = null;
   else if (a === 'edsave') {
@@ -1637,6 +1662,7 @@ document.addEventListener('click', function (e) {
       it2.tipo = E.tipo; it2.alcance = E.alcance; it2.opciones = E.tipo === 'Elegir una opción' ? ops3 : []; it2.foto = !!E.foto && E.tipo !== 'Foto'; it2.obligatorio = !!E.obl;
     }
     if (E.t === 'm') it2.cat = (E.cat || '').trim();
+    if (nn !== it2.n) renombrarEn(E.t, it2, nn);
     it2.n = nn; ui.ed = null; save(); toast('Cambios guardados');
   }
   else if (a === 'rpdf') { imprimirReporte(); return; }
@@ -1681,19 +1707,6 @@ document.addEventListener('click', function (e) {
     S.cfg.venta[cv] = { motivos: mot, monto: !!document.getElementById('vmon_' + vi).checked, unid: !!document.getElementById('vuni_' + vi).checked, fotos: !!document.getElementById('vfot_' + vi).checked };
     save(); toast('Venta guardada');
   }
-  else if (a === 'objex') ui.objOpen = ui.objOpen === b.dataset.c ? null : b.dataset.c;
-  else if (a === 'objadd') { agregarObj(b.dataset.i); return; }
-  else if (a === 'objdel') { var fo = b.closest('.oi'); fo.parentNode.dataset.cambio = '1'; fo.remove(); return; }
-  else if (a === 'objsave') {
-    var cuO = b.dataset.c, prev = S.cfg.objetivos.filter(function (x) { return x.cliente === cuO; }), nuevos = [];
-    document.querySelectorAll('#objl_' + S.cfg.clientes.indexOf(cuO) + ' .oi').forEach(function (f) {
-      var n = f.querySelector('.ot').value.trim(); if (!n || nuevos.some(function (x) { return x.n === n; })) return;
-      var p0 = prev.filter(function (x) { return x.n === f.dataset.n; })[0] || { cliente: cuO, excepto: [] };
-      nuevos.push(Object.assign({}, p0, { n: n, off: !f.querySelector('.tg').checked }));
-    });
-    S.cfg.objetivos = S.cfg.objetivos.filter(function (x) { return x.cliente !== cuO; }).concat(nuevos); ui.objOpen = null; save(); toast('Objetivos guardados');
-  }
-  else if (a === 'exp') { var kx = b.dataset.t + b.dataset.i; ui.exp = ui.exp === kx ? null : kx; ui.q = ''; }
   else if (a === 'expt') {
     var it = listaDe(b.dataset.t)[+b.dataset.i], px = pid(b.dataset.p);
     it.excepto = it.excepto || []; var jx = it.excepto.indexOf(px);
@@ -1723,6 +1736,8 @@ document.addEventListener('change', function (e) {
   var inp = e.target;
   if (inp.classList && inp.classList.contains('xin') && ui.draft) { render(); return; }
   if (inp.dataset && inp.dataset.ed && ui.ed) { ui.ed[inp.dataset.ed] = inp.type === 'checkbox' ? inp.checked : inp.value; render(); return; }
+  if (inp.dataset && inp.dataset.sw) { prenderEn(inp.dataset.sw, listaDe(inp.dataset.sw)[+inp.dataset.i], canalMed(), inp.checked); if (CLOUD) Nube.cfgSync(); return; }
+  if (inp.dataset && inp.dataset.sug) { guardarSugerido(inp); return; }
   if (inp.dataset && inp.dataset.ord) { ui.ord = ui.ord || {}; ui.ord[inp.dataset.ord] = inp.value; render(); return; }
   if (inp.dataset && inp.dataset.rv) { ui[inp.dataset.rv] = inp.value; ui.ffsel = ''; render(); return; }
   if (inp.dataset && inp.dataset.f) { ui.f[inp.dataset.f] = inp.value; ui.ffsel = ''; if (inp.dataset.f === 'zona') ui.f.distrito = ''; render(); return; }
