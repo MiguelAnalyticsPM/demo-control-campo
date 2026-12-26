@@ -79,7 +79,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '26-dic b38';
+var VERSION = '26-dic b39';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -683,16 +683,17 @@ function cabeceraRep(titulo, sub) {
   return '<div class="rep-h"><div class="rep-m">' + LOGO_SVG + '<b>Ruta<span>check</span></b></div><div class="rep-c">' + (l ? '<img src="' + esc(l) + '" alt="' + esc(c) + '">' : '<b>' + esc(c || 'Todas las cuentas') + '</b>') + '</div></div>' +
     '<div class="rep-t"><h2>' + esc(titulo) + '</h2><span>' + esc(sub) + (l ? ' · ' + esc(c) : '') + '</span></div>';
 }
-function conclusionCierre(D, enCurso, M) {
-  var T = D.T, a = [];
-  var t = (enCurso ? 'Va cubierto el ' : 'Se cubrió el ') + T.cob + '% de la ruta' + (M.cob ? ' (meta ' + M.cob + '%)' : '') + ', ' + (T.q ? 'con ' + plural(T.q, 'tienda con quiebre', 'tiendas con quiebre') + ' por atender.' : 'sin quiebres registrados.');
-  if (T.no) a.push(plural(T.no, 'tienda no se pudo visitar', 'tiendas no se pudieron visitar') + '.');
-  if (T.pend) a.push((enCurso ? (T.pend === 1 ? 'Falta ' : 'Faltan ') + plural(T.pend, 'tienda', 'tiendas') + ' por visitar' : plural(T.pend, 'tienda quedó', 'tiendas quedaron') + ' sin registro') + '.');
-  var peor = D.filas.filter(function (r) { return r.plan; }).sort(function (x, y) { return x.at / x.plan - y.at / y.plan; })[0];
-  if (!enCurso && D.filas.length > 1 && peor && pct(peor.at, peor.plan) < (M.cob || 100)) a.push('La cobertura más baja es la de ' + peor.n + ' (' + pct(peor.at, peor.plan) + '%).');
+/* Puntos clave del día: un dato por viñeta */
+function puntosCierre(D, enCurso, M) {
+  var T = D.T, b = function (x) { return '<b>' + esc(x) + '</b>'; };
+  var a = [(enCurso ? 'Va cubierto el ' : 'Se cubrió el ') + b(T.cob + '% de la ruta') + ': ' + T.at + ' de ' + T.plan + ' tiendas' + (M.cob ? ', con una meta de ' + M.cob + '%' : '') + '.'];
+  if (T.pend) a.push(enCurso ? (T.pend === 1 ? 'Falta ' : 'Faltan ') + b(plural(T.pend, 'tienda', 'tiendas')) + ' por visitar.' : b(plural(T.pend, 'tienda', 'tiendas')) + (T.pend === 1 ? ' quedó' : ' quedaron') + ' sin registro.');
+  if (T.no) a.push(b(plural(T.no, 'tienda', 'tiendas')) + (T.no === 1 ? ' no se pudo visitar.' : ' no se pudieron visitar.'));
   var mq = D.marcas.slice().sort(function (x, y) { return y.q - x.q; });
-  if (mq.length > 1 && mq[0].q && mq[0].q > mq[1].q) a.push(mq[0].n + ' es la marca con más quiebres (' + mq[0].q + ').');
-  return '<div class="rep-r"><p>' + esc(t) + '</p>' + (a.length ? '<span>' + esc(a.join(' ')) + '</span>' : '') + '</div>';
+  a.push(T.q ? b(plural(T.q, 'tienda', 'tiendas') + ' con quiebre') + ' por atender' + (mq.length > 1 && mq[0].q > mq[1].q ? '. La marca con más quiebres es ' + esc(mq[0].n) + ' (' + mq[0].q + ')' : '') + '.' : 'Sin quiebres registrados.');
+  var peor = D.filas.filter(function (r) { return r.plan; }).sort(function (x, y) { return x.at / x.plan - y.at / y.plan; })[0];
+  if (!enCurso && D.filas.length > 1 && peor && pct(peor.at, peor.plan) < (M.cob || 100)) a.push('La cobertura más baja es la de ' + b(peor.n) + ': ' + pct(peor.at, peor.plan) + '%.');
+  return '<ul class="rep-r">' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>';
 }
 function repCierre(dia) {
   var D = datosCierre(dia), T = D.T, enCurso = dia === hoy() && T.pend > 0, M = metasDe(cuentaRep());
@@ -728,7 +729,7 @@ function repCierre(dia) {
     return '<tr><td><b>' + esc(m.n) + '</b></td><td class="n">' + m.c + '</td><td class="n">' + (m.c ? '<i class="pt ' + estMeta(pe, metasDe(cliDe(m.n)).expo) + '"></i>' + pe + '%' : '—') + '</td><td class="n">' + (m.c ? m.q + ' de ' + m.c : '—') + '</td><td class="n">' + (m.pr.length ? 'S/ ' + (s / m.pr.length).toFixed(2) : '—') + '</td><td class="n rx">' + (m.pr.length ? mn.toFixed(2) + ' a ' + mxp.toFixed(2) : '—') + '</td></tr>';
   }).join('');
   var tp = D.pend.slice(0, 10).map(function (r) { return '<tr><td><span class="est ' + (r.o === 2 ? 'wa' : 'ma') + '">' + r.tipo + '</span></td><td><b>' + esc(r.tienda) + '</b><br><span class="note">' + esc(r.det) + '</span></td><td>' + esc(r.vend) + '</td><td class="n rx">' + r.hora + '</td></tr>'; }).join('');
-  return cab + conclusionCierre(D, enCurso, M) + '<div class="rks">' + kp + '</div>' +
+  return cab + puntosCierre(D, enCurso, M) + '<div class="rks">' + kp + '</div>' +
     '<div class="r2"><section><h3>Avance por vendedor</h3><p class="note">Tiendas visitadas sobre su ruta del día' + (M.cob ? '. La línea marca la meta de ' + M.cob + '%' : '') + '</p>' + barrasRep(bv, 100, 'Avance por vendedor', M.cob) + '</section>' +
     '<section><h3>Motivos de no venta</h3><p class="note">' + (D.sinVenta ? plural(D.sinVenta, 'visita', 'visitas') + ' sin venta. Una visita puede tener varios motivos' : 'Todas las visitas terminaron en venta') + '</p>' + barrasRep(bm, mx, 'Motivos de no venta') + '</section></div>' +
     (D.marcas.length ? '<section><h3>Marcas en tienda</h3><table class="rtab"><thead><tr><th>Marca</th><th class="n">Tiendas</th><th class="n">Exhibición</th><th class="n">Quiebres</th><th class="n">Precio prom.</th><th class="n rx">Mín. a máx.</th></tr></thead><tbody>' + tm + '</tbody></table></section>' : '') +
