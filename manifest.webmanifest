@@ -1,7 +1,7 @@
 {
   "name": "Rutacheck",
   "short_name": "Rutacheck",
-  "description": "Registro de visitas con GPS y fotos para vendedores y mercaderistas",
+  "description": "Registro de visitas con GPS y fotos para asesores y mercaderistas",
   "lang": "es-PE",
   "start_url": "./",
   "scope": "./",

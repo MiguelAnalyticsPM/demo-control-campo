@@ -57,7 +57,7 @@ var Nube = (function () {
   api.paso = 'inicio';
   var CK = 'demo_v1f_cache';
   function guardarCache() {
-    try { localStorage.setItem(CK, JSON.stringify({ me: me, org: org, CU: CU, CUID: CUID, PN: PN, known: known, cfg: S.cfg, vends: VENDS, todos: TODOS, ruta: PUNTOS, rp: RP, geo: S.geo, email: USERS[0] && USERS[0].email })); } catch (e) {}
+    try { localStorage.setItem(CK, JSON.stringify({ me: me, org: org, CU: CU, CUID: CUID, PN: PN, known: known, cfg: S.cfg, vends: VENDS, todos: TODOS, ruta: PUNTOS, rp: RP, cuo: CUO, equipo: S.equipo, geo: S.geo, email: USERS[0] && USERS[0].email })); } catch (e) {}
   }
   function leerCache() { try { return JSON.parse(localStorage.getItem(CK) || 'null'); } catch (e) { return null; } }
   function restaurar(c) {
@@ -66,7 +66,7 @@ var Nube = (function () {
     VENDS.length = 0; c.vends.forEach(function (x) { VENDS.push(x); });
     TODOS.length = 0; c.todos.forEach(function (x) { TODOS.push(x); });
     PUNTOS.length = 0; c.ruta.forEach(function (x) { PUNTOS.push(x); });
-    RP = c.rp || { v: {}, x: {}, c: {}, h: {} }; if (!c.rp && me.rol === 'vendedor') { RP.c[me.nombre] = c.ruta.map(function (p) { return p.id; }); c.ruta.forEach(function (p) { RP.h[p.id] = p.hora; }); }
+    RP = c.rp || { v: {}, x: {}, c: {}, h: {} }; RP.f = RP.f || {}; CUO = c.cuo || { m: {}, falta: true }; S.equipo = c.equipo || []; if (!c.rp && me.rol === 'vendedor') { RP.c[me.nombre] = c.ruta.map(function (p) { return p.id; }); c.ruta.forEach(function (p) { RP.h[p.id] = p.hora; }); }
     USERS.length = 0; USERS.push({ email: c.email, name: me.nombre, role: me.rol }); S.user = c.email;
     S.cola = (S.cola || []).filter(function (v) { return v.vid === me.id; }); S.colaA = (S.colaA || []).filter(function (a) { return a.vid === me.id; });
     api.modoOffline = true; api.aus = api.aus || {};
@@ -74,7 +74,7 @@ var Nube = (function () {
   }
   function iniciarTimer() {
     clearInterval(api.tmr);
-    api.tmr = setInterval(function () { api.sincronizar(); if (me && me.rol === 'gerente' && !api.modoOffline) api.refrescar(); }, 60000);
+    api.tmr = setInterval(function () { api.sincronizar(); if (me && esJefe(me.rol) && !api.modoOffline) api.refrescar(); }, 60000);
   }
   window.addEventListener('online', function () {
     if (!api.modoOffline || !me) return;
@@ -141,11 +141,13 @@ var Nube = (function () {
     cfg.venta = {}; known.venta = {}; cfg.metas = {};
     (R[7] || []).forEach(function (r) { if (CU[r.cuenta_id]) cfg.metas[CU[r.cuenta_id]] = r.metas || {}; });
     (R[7] || []).forEach(function (r) { var c = CU[r.cuenta_id]; if (c) { cfg.venta[c] = { motivos: r.motivos || [], monto: r.pedir_monto !== false, unid: r.pedir_unidades !== false, fotos: r.pedir_fotos !== false }; known.venta[c] = JSON.stringify(cfg.venta[c]); } });
+    if (me.rol === 'supervisor') { var suyas = {}; perfiles.forEach(function (p) { if (p.supervisor_id === me.id) suyas[CU[p.cuenta_id]] = 1; }); cfg.clientes = cfg.clientes.filter(function (c) { return suyas[c]; }); }
     cfg.org = ((R[8] || []).filter(function (o) { return o.id === org; })[0] || {}).nombre || '';
     cfg.med = !(R[9] && R[9].error && /medidas/.test(R[9].error.message || '')); /* existe la columna medidas (SQL 16) */
     S.cfg = cfg; api.snap = snapshot();
     VENDS.length = 0;
-    perfiles.filter(function (p) { return p.rol === 'vendedor'; }).forEach(function (p) { VENDS.push({ n: p.nombre, cli: CU[p.cuenta_id] || '', id: p.id }); });
+    S.equipo = perfiles.map(function (p) { return { id: p.id, n: p.nombre, rol: p.rol, cli: CU[p.cuenta_id] || '', sup: p.supervisor_id || '' }; });
+    perfiles.filter(function (p) { return p.rol === 'vendedor' && (me.rol !== 'supervisor' || p.supervisor_id === me.id); }).forEach(function (p) { VENDS.push({ n: p.nombre, cli: CU[p.cuenta_id] || '', id: p.id }); });
     USERS.length = 0; USERS.push({ email: user.email, name: me.nombre, role: me.rol });
     S.user = user.email;
     var duenio = {}, ctas = {}, cv = {}; perfiles.forEach(function (p) { cv[p.id] = CU[p.cuenta_id] || ''; });
@@ -155,10 +157,13 @@ var Nube = (function () {
       TODOS.push({ id: p.id, name: p.nombre, addr: p.direccion || '', distrito: p.distrito || '', zona: p.zona || '', cadena: p.cadena || '', v: duenio[p.id] || '', ctas: ctas[p.id] || [], hora: '' });
       if (p.lat != null) S.geo[p.id] = { lat: p.lat, lng: p.lng };
     });
-    RP = { v: {}, x: {}, c: {}, h: {} }; PERC = {};
-    ruta.slice().sort(function (a, b) { return a.orden - b.orden; }).forEach(function (r) { var n = PN[r.vendedor_id]; if (!n) return; (RP.c[n] = RP.c[n] || []).push(r.punto_id); if (r.vendedor_id === me.id) RP.h[r.punto_id] = r.hora || ''; });
+    RP = { v: {}, x: {}, c: {}, h: {}, f: {} }; PERC = {};
+    ruta.slice().sort(function (a, b) { return a.orden - b.orden; }).forEach(function (r) { var n = PN[r.vendedor_id]; if (!n) return; (RP.c[n] = RP.c[n] || []).push(r.punto_id); if (r.desde || r.hasta) RP.f[n + '|' + r.punto_id] = { a: r.desde || '', b: r.hasta || '' }; if (r.vendedor_id === me.id) RP.h[r.punto_id] = r.hora || ''; });
     VENDS.forEach(function (v) { RP.c[v.n] = RP.c[v.n] || []; });
-    api.paso = 'rutas'; await api.leerPlan();
+    /* El supervisor trabaja con las tiendas de su equipo */
+    if (me.rol === 'supervisor') { var mias = {}; VENDS.forEach(function (v) { RP.c[v.n].forEach(function (id) { mias[id] = 1; }); }); var qd = TODOS.filter(function (p) { return mias[p.id]; }); TODOS.length = 0; qd.forEach(function (p) { TODOS.push(p); }); }
+    ponerDuenos();
+    api.paso = 'rutas'; await api.leerPlan(); await api.leerCuotas();
     S.cola = (S.cola || []).filter(function (v) { return v.vid === me.id; });
     S.colaA = (S.colaA || []).filter(function (a) { return a.vid === me.id; });
     if (S.startedAt && fecha(S.startedAt) !== hoy()) { S.started = false; S.startedAt = null; }
@@ -182,7 +187,7 @@ var Nube = (function () {
   /* ----- Plan de rutas (SQL 17). Sin esas tablas, a cada vendedor le tocan todas sus tiendas ----- */
   var cambiosPlan = 0, porGuardar = 0;
   function sinTabla(e) { return /ruta_plan|ruta_cambios/.test(err(e)); }
-  function idVend(n) { var v = VENDS.filter(function (x) { return x.n === n; })[0]; if (!v) throw new Error('No se encontró al vendedor'); return v.id; }
+  function idVend(n) { var v = VENDS.filter(function (x) { return x.n === n; })[0]; if (!v) throw new Error('No se encontró al asesor'); return v.id; }
   function guardoPlan(r) { if (r.error) throw new Error(sinTabla(r.error) ? 'Falta correr el SQL 17 en Supabase para cambiar rutas' : err(r.error)); }
   /* Lo que se toca en pantalla se ve antes de guardarse; mientras tanto, lo que llegue de la nube no lo pisa */
   api.guardandoPlan = function (fn) { cambiosPlan++; porGuardar++; return function () { return fn().finally(function () { porGuardar--; }); }; };
@@ -201,21 +206,40 @@ var Nube = (function () {
     pl.forEach(function (r) { var n = PN[r.vendedor_id]; if (n) (RP.v[n] = RP.v[n] || []).push({ d: r.desde, t: r.tipo, c: r.cada, s: r.tiendas || {} }); });
     ponerCambios(cb, d0);
   };
+  /* ----- Cuotas por tienda (SQL 18) ----- */
+  var guardandoCuo = 0;
+  api.leerCuotas = async function () {
+    if (guardandoCuo) return; var l;
+    try { l = await todas(function () { return sb.from('cuotas').select('*').gte('mes', mesMas(mesK(Date.now()), -13) + '-01').order('id'); }); }
+    catch (e) { if (/cuotas/.test(err(e))) { CUO = { m: {}, falta: true }; return; } throw e; }
+    if (guardandoCuo) return; var M = {};
+    l.forEach(function (r) { var c = CU[r.cuenta_id], k = r.mes.slice(0, 7); if (!c) return; var a = M[k] = M[k] || {}; (a[c] = a[c] || {})[r.punto_id] = { p: r.partes || {}, g: !!r.de_gerente }; });
+    CUO = { m: M, falta: false };
+  };
+  api.cuotasSet = async function (c, k, l) {
+    if (CUO.falta) throw new Error('Falta correr el SQL 18 en Supabase'); guardandoCuo++;
+    try {
+      var ids = Object.keys(l), po = ids.filter(function (id) { return sumaP(l[id]) > 0; }), qu = ids.filter(function (id) { return !(sumaP(l[id]) > 0); }), i, r;
+      for (i = 0; i < po.length; i += 200) { r = await sb.from('cuotas').upsert(po.slice(i, i + 200).map(function (id) { return { org_id: org, cuenta_id: CUID[c], punto_id: id, mes: k + '-01', partes: l[id] }; }), { onConflict: 'cuenta_id,punto_id,mes' }); if (r.error) throw new Error(err(r.error)); }
+      for (i = 0; i < qu.length; i += 100) { r = await sb.from('cuotas').delete().eq('cuenta_id', CUID[c]).eq('mes', k + '-01').in('punto_id', qu.slice(i, i + 100)); if (r.error) throw new Error(err(r.error)); }
+    } finally { guardandoCuo--; }
+  };
+  api.supSet = async function (v, s) { var r = await sb.rpc('poner_supervisor', { asesor: v, supervisor: s || null }); if (r.error) throw new Error(/poner_supervisor/.test(err(r.error)) ? 'Falta correr el SQL 18 en Supabase' : err(r.error)); };
   api.planSet = async function (n, r) { guardoPlan(await sb.from('ruta_plan').upsert({ org_id: org, vendedor_id: idVend(n), desde: r.d, tipo: r.t, cada: r.c, tiendas: r.s }, { onConflict: 'vendedor_id,desde' })); };
   api.cambioSet = async function (n, id, k, a) {
     var v = idVend(n);
     guardoPlan(a ? await sb.from('ruta_cambios').upsert({ org_id: org, vendedor_id: v, punto_id: id, fecha: k, accion: a > 0 ? 'mas' : 'menos' }, { onConflict: 'vendedor_id,punto_id,fecha' }) : await sb.from('ruta_cambios').delete().eq('vendedor_id', v).eq('punto_id', id).eq('fecha', k));
   };
-  api.asignar = async function (n, id) { guardoPlan(await sb.from('ruta_puntos').upsert({ org_id: org, vendedor_id: idVend(n), punto_id: id, orden: 999 }, { onConflict: 'vendedor_id,punto_id' })); };
+  api.asignar = async function (n, id) { guardoPlan(await sb.from('ruta_puntos').upsert(Object.assign({ org_id: org, vendedor_id: idVend(n), punto_id: id, orden: 999 }, CUO.falta ? {} : { desde: null, hasta: null }), { onConflict: 'vendedor_id,punto_id' })); };
 
-  /* Tiendas nuevas o cambiadas y su vendedor. quitar = [[vendedor, tienda]] que pasan a otra persona. Repetirlo no duplica */
+  /* Tiendas nuevas o cambiadas y su vendedor. quitar = [[vendedor, tienda, último día]] que pasan a otra persona o se dan de baja. Repetirlo no duplica */
   api.tiendasSet = async function (l, quitar) {
     var fila = function (t) { return { nombre: t.name, direccion: t.addr, distrito: t.distrito, zona: t.zona || null, cadena: t.cadena }; }, ver = function (r) { if (r.error) throw new Error(err(r.error)); return r; };
     var nue = l.filter(function (t) { return t.nueva; }), act = l.filter(function (t) { return !t.nueva; }), con = l.filter(function (t) { return t.v; }), i;
     for (i = 0; i < nue.length; i += 200) ver(await sb.from('puntos').upsert(nue.slice(i, i + 200).map(function (t) { return Object.assign({ id: t.id, org_id: org }, fila(t)); }), { onConflict: 'id' }));
     for (i = 0; i < act.length; i += 10) (await Promise.all(act.slice(i, i + 10).map(function (t) { return sb.from('puntos').update(fila(t)).eq('id', t.id); }))).forEach(ver);
-    for (i = 0; i < con.length; i += 200) ver(await sb.from('ruta_puntos').upsert(con.slice(i, i + 200).map(function (t, j) { return { org_id: org, vendedor_id: idVend(t.v), punto_id: t.id, orden: i + j + 1 }; }), { onConflict: 'vendedor_id,punto_id' }));
-    for (i = 0; i < quitar.length; i += 10) (await Promise.all(quitar.slice(i, i + 10).map(function (q) { return sb.from('ruta_puntos').delete().eq('vendedor_id', idVend(q[0])).eq('punto_id', q[1]); }))).forEach(ver);
+    for (i = 0; i < con.length; i += 200) ver(await sb.from('ruta_puntos').upsert(con.slice(i, i + 200).map(function (t, j) { return Object.assign({ org_id: org, vendedor_id: idVend(t.v), punto_id: t.id, orden: i + j + 1 }, CUO.falta ? {} : { desde: t.f.a, hasta: null }); }), { onConflict: 'vendedor_id,punto_id' }));
+    for (i = 0; i < quitar.length; i += 10) (await Promise.all(quitar.slice(i, i + 10).map(function (q) { var t = sb.from('ruta_puntos'); return (CUO.falta ? t.delete() : t.update({ hasta: q[2] })).eq('vendedor_id', idVend(q[0])).eq('punto_id', q[1]); }))).forEach(ver);
   };
 
   /* ----- Leer visitas ----- */
@@ -265,8 +289,8 @@ var Nube = (function () {
     await firmar(rutas);
     return R[0].map(function (r) {
       var v = { id: r.id, pdv: r.punto_id, vend: PN[r.vendedor_id] || '', ts: Date.parse(r.inicio), dur: r.duracion_min || 0, vid: r.vendedor_id };
-      if (r.estado === 'no_visitado') { Object.assign(v, noVis(r.motivo_no_visita || '')); v.aus = /^Ausencia del vendedor/.test(v.motivo); return v; }
-      v.estado = 'ok'; v.venta = r.venta === true ? 'Sí' : (r.venta === false ? 'No' : ''); v.nv = r.motivos_no_venta || []; v.monto = r.monto_venta; v.unidades = r.unidades_venta; v.otro = r.otro_motivo || ''; v.comentario = r.comentario || '';
+      if (r.estado === 'no_visitado') { Object.assign(v, noVis((r.motivo_no_visita || '').replace(/^Ausencia del vendedor/, 'Ausencia del asesor'))); v.aus = /^Ausencia del asesor/.test(v.motivo); return v; }
+      v.estado = 'ok'; v.venta = r.venta === true ? 'Sí' : (r.venta === false ? 'No' : ''); v.nv = r.motivos_no_venta || []; v.monto = r.monto_venta; v.det = r.venta_det || {}; v.unidades = r.unidades_venta; v.otro = r.otro_motivo || ''; v.comentario = r.comentario || '';
       v.marcas = {};
       (mv[r.id] || []).forEach(function (m) {
         var n = mid[m.marca_id]; if (!n) return;
@@ -285,16 +309,16 @@ var Nube = (function () {
   api.leerPeriodo = async function (a, b) {
     if (!RP.falta) { var c1 = dkey(a), c2 = [masDias(hoy(), -31), dkey(b)].sort()[0]; if (c1 < c2) ponerCambios(await pedirCambios(c1, c2), c1, c2); }
     var q = function (t, campos) { return todas(function () { return sb.from(t).select(campos).gte('inicio', iso(a)).lt('inicio', iso(b)).order('id'); }); };
-    var R = await Promise.all([q('visitas', 'id,punto_id,vendedor_id,inicio,estado,motivo_no_visita,venta,monto_venta,unidades_venta'), q('visita_marcas', 'id,visita_id,marca_id,exhibicion_correcta,quiebre,precio' + (S.cfg.med ? ',medidas' : ''))]);
+    var R = await Promise.all([q('visitas', 'id,punto_id,vendedor_id,inicio,estado,motivo_no_visita,venta,monto_venta,unidades_venta' + (CUO.falta ? '' : ',venta_det')), q('visita_marcas', 'id,visita_id,marca_id,exhibicion_correcta,quiebre,precio' + (S.cfg.med ? ',medidas' : ''))]);
     var mid = {}, mv = {}; S.cfg.marcas.forEach(function (m) { mid[m._id] = m.n; });
     R[1].forEach(function (m) { if (mid[m.marca_id]) (mv[m.visita_id] = mv[m.visita_id] || {})[mid[m.marca_id]] = marcaDe(m); });
-    return R[0].map(function (r) { return { id: r.id, pdv: r.punto_id, vend: PN[r.vendedor_id] || '', ts: Date.parse(r.inicio), estado: r.estado === 'no_visitado' ? 'no' : 'ok', motivo: r.motivo_no_visita || '', venta: r.venta === true ? 'Sí' : r.venta === false ? 'No' : '', monto: r.monto_venta, unidades: r.unidades_venta, nv: [], marcas: mv[r.id] || {}, fotos: [] }; });
+    return R[0].map(function (r) { return { id: r.id, pdv: r.punto_id, vend: PN[r.vendedor_id] || '', ts: Date.parse(r.inicio), estado: r.estado === 'no_visitado' ? 'no' : 'ok', motivo: (r.motivo_no_visita || '').replace(/^Ausencia del vendedor/, 'Ausencia del asesor'), venta: r.venta === true ? 'Sí' : r.venta === false ? 'No' : '', monto: r.monto_venta, unidades: r.unidades_venta, det: r.venta_det || {}, nv: [], marcas: mv[r.id] || {}, fotos: [] }; });
   };
   api.refrescar = async function (primera) {
     if (api.refrescando) return; api.refrescando = true;
     try {
-      var vendedor = me.rol !== 'gerente';
-      if (!primera) await api.leerPlan();
+      var vendedor = !esJefe(me.rol);
+      if (!primera) { await api.leerPlan(); await api.leerCuotas(); }
       var vs = await api.leer(31, vendedor);
       var au = await sb.from('ausencias').select('*').gte('fecha', fecha(Date.now())).order('id');
       api.aus = {}; (au.data || []).forEach(function (a) { api.aus[PN[a.vendedor_id] || '?'] = a.motivo; });
@@ -306,7 +330,7 @@ var Nube = (function () {
         S.visitas.forEach(function (v) { if (v.aus) return; if (atendida(v)) S.hechas.push(v.pdv); else S.just[v.pdv] = v.motivo; });
         if (api.aus[me.nombre]) S.ausente = api.aus[me.nombre];
         (S.colaA || []).forEach(function (a) { if (a.fecha === hoy()) S.ausente = a.motivo; });
-        api.mias = vs.map(function (v) { return { ts: v.ts, vend: v.vend, venta: v.venta, monto: v.monto }; });
+        api.mias = vs.map(function (v) { return { ts: v.ts, vend: v.vend, venta: v.venta, monto: v.monto, det: v.det, pdv: v.pdv }; });
         api.ult = {};
         vs.slice().sort(function (a, b) { return a.ts - b.ts; }).forEach(function (v) {
           if (!atendida(v)) return;
@@ -330,7 +354,7 @@ var Nube = (function () {
     S.cola = S.cola.filter(function (v) { return !v.aus; }); save();
     try {
       await sb.from('ausencias').delete().eq('vendedor_id', me.id).eq('fecha', hoy());
-      await sb.from('visitas').delete().eq('vendedor_id', me.id).eq('estado', 'no_visitado').like('motivo_no_visita', 'Ausencia del vendedor%').gte('inicio', iso(dia0()));
+      await sb.from('visitas').delete().eq('vendedor_id', me.id).eq('estado', 'no_visitado').like('motivo_no_visita', 'Ausencia del %').gte('inicio', iso(dia0()));
     } catch (e) { toast('No se pudo quitar en la nube: ' + err(e)); }
   };
   async function subir(ruta, dataUrl) {
@@ -366,6 +390,7 @@ var Nube = (function () {
       fila.venta = v.venta === 'Sí' ? true : (v.venta === 'No' ? false : null);
       fila.monto_venta = v.monto !== undefined && v.monto !== '' && !isNaN(Number(v.monto)) ? Number(v.monto) : null;
       fila.unidades_venta = v.unidades !== undefined && v.unidades !== '' && !isNaN(Number(v.unidades)) ? Math.round(Number(v.unidades)) : null;
+      if (!CUO.falta && v.det && Object.keys(v.det).length) fila.venta_det = v.det;
       fila.motivos_no_venta = v.nv || []; fila.otro_motivo = v.otro || null; if (v.comentario) fila.comentario = v.comentario;
       if (v.gps) { fila.lat = v.gps.lat; fila.lng = v.gps.lng; fila.precision_m = v.gps.acc; }
       fila.distancia_m = v.dist || 0; fila.fuera_de_rango = !!v.fuera; fila.simulado = !!v.simulado;
