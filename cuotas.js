@@ -112,7 +112,7 @@ function cuotaEnLista(p, V) { var q = cuotaTienda(miCli(), mesK(Date.now()), p.i
 function cuotaFicha(p) {
   var c = miCli(), k = mesK(Date.now()), q = partesT(c, k, p.id), t = sumaP(q); if (!t) return '';
   var V = ventasPorTienda(misVisitasMes(), c)[p.id] || { t: 0, p: {} }, ks = Object.keys(q);
-  return '<div class="box cuf"><span class="lbl">Cuota de ' + mesNom(k) + '</span><p class="cut"><b>' + soles(V.t) + '</b> <span class="note">de ' + soles(t) + '</span></p>' + (ks.length < 2 ? barraCuota(V.t, t) + '<span class="note">' + faltaTxt(V.t, t) + '</span>' : ks.map(function (x) {
+  return '<div class="box cuf"><span class="lbl">Cuota de ' + mesNom(k) + '</span><p class="cut"><b>' + soles(V.t) + '</b> <span class="note">de ' + soles(t) + '</span></p>' + (ks.length < 2 && !/^[cm]:/.test(ks[0] || '') ? barraCuota(V.t, t) + '<span class="note">' + faltaTxt(V.t, t) + '</span>' : ks.map(function (x) {
     var v = V.p[x] || 0; return '<div class="cud"><div class="row"><b>' + esc(nomCol(x)) + '</b><span><b>' + Number(v).toLocaleString('es-PE', { maximumFractionDigits: 0 }) + '</b> <span class="note">de ' + soles(q[x]) + '</span></span></div>' + barraCuota(v, q[x]) + '<span class="note">' + faltaTxt(v, q[x]) + '</span></div>';
   }).join('')) + '</div>';
 }
