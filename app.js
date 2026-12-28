@@ -152,7 +152,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '28-dic b73';
+var VERSION = '28-dic b74';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -2188,18 +2188,33 @@ function tiendasCta() { return TODOS.filter(function (p) { var cs = ctasDe(p); r
 function canalesDe(c) { var l = cInfo(c).perm.canales; return Array.isArray(l) ? l : uniq(TODOS.filter(function (p) { return ctasDe(p).indexOf(c) >= 0; }).map(function (p) { return p.cadena; }).filter(Boolean)); }
 function canales(cs) { return uniq([].concat.apply([], cs.map(canalesDe))).sort(function (a, b) { return a.localeCompare(b, 'es'); }); }
 function sinCanal(p) { var cs = ctasDe(p); return !p.cadena || canales(cs.length ? cs : habilitadas()).indexOf(p.cadena) < 0; }
+/* Quién atiende hoy cada tienda. Con todas las cuentas a la vista puede haber más de uno */
+function duenosHoy() {
+  var o = {}, h = hoy(); vendsF().forEach(function (v) { cartera(v.n, h).forEach(function (id) { (o[id] = o[id] || []).push(v.n); }); }); return o;
+}
+/* Cambia el asesor desde la lista: conserva los días de visita y vale desde hoy. Si faltan los días, abre la tienda para elegirlos */
+function ponerAsesor(p, n) {
+  var v0 = duenoT(cliSel(), p.id, hoy()), dias = v0 ? (rutaDe(v0, hoy()).s[p.id] || []).slice() : []; if (!n || n === v0 || ui.asb) return;
+  if (CLOUD && RP.falta) { render(); toast('Falta correr el SQL 17 en Supabase para guardar la ruta'); return; }
+  if (rutaDe(n, hoy()).t === 'Bolsa') dias = [];
+  else if (!dias.length) { ui.te = editarTienda(p); ui.te.vendedor = n; render(); window.scrollTo(0, 0); toast('Elige los días de visita y guarda'); return; }
+  if (!CLOUD) S.geo[p.id] = geoDe(p); /* en el ejemplo la ubicación depende de quién la atiende */
+  ui.asb = true; render();
+  ponerTiendas([{ id: p.id, name: p.name, addr: p.addr, distrito: p.distrito, cadena: p.cadena, v: n, dias: dias, solo: true }]).then(function () { ui.asb = false; save(); render(); toast(p.name + ' ahora es de ' + n); }, function (e) { ui.asb = false; render(); toast((e && e.message) || 'No se pudo guardar'); });
+}
 function canalesBox() {
   var ts = tiendasCta(), pend = ts.filter(sinCanal), q = norm(ui.canq || ''), cs = canales(cliSel() ? [cliSel()] : habilitadas());
   if (cliSel() && ui.chg) return cambiosBox(); if (cliSel() && ui.imp) return revisionBox(); if (cliSel() && ui.te) return tiendaBox();
   var FL = [['c', 'Sin canal', pend]].concat(S.sin19 ? [] : [['s', 'Sin ubicación', ts.filter(function (p) { return !geoDe(p); })], ['p', 'Ubicación por confirmar', ts.filter(function (p) { var g = geoDe(p); return g && !g.ok; })]]), F = FL.filter(function (f) { return f[0] === ui.canf && f[2].length; })[0]; if (!F) ui.canf = '';
-  var l = (F ? F[2] : ts).filter(function (p) { return !q || norm((p.cod || '') + ' ' + p.name + ' ' + p.distrito + ' ' + p.cadena).indexOf(q) >= 0; }), mx = ui.canm || 30;
+  var du = duenosHoy(), vs = vendsF().map(function (v) { return v.n; }).sort(function (a, b) { return a.localeCompare(b, 'es'); }), solas = ts.some(function (p) { return !du[p.id]; }); if (ui.canv && (ui.canv === '*' ? !solas : vs.indexOf(ui.canv) < 0)) ui.canv = '';
+  var l = (F ? F[2] : ts).filter(function (p) { return (!ui.canv || (ui.canv === '*' ? !du[p.id] : (du[p.id] || []).indexOf(ui.canv) >= 0)) && (!q || norm((p.cod || '') + ' ' + p.name + ' ' + p.distrito + ' ' + p.cadena).indexOf(q) >= 0); }), mx = ui.canm || 30;
   return (cliSel() ? '<div class="tab3"><label class="btn"><input type="file" id="xlsf" accept=".xlsx,.xls" hidden>Cargar Excel</label><button class="btn g" data-act="tenue">Nueva tienda</button>' + (ts.length ? '<button class="btn g" data-act="bajart">Descargar mis tiendas</button>' : '') + '<a class="out" href="rutacheck-carga-inicial.xlsx" download>Descargar plantilla</a></div>' : '<p class="note">Para agregar tiendas, elige una cuenta arriba.</p>') +
     '<h3>Canales habilitados</h3>' + (cs.length ? '<div class="cns">' + cs.map(function (c) { return '<span>' + esc(c) + '<small>' + ts.filter(function (p) { return p.cadena === c; }).length + '</small></span>'; }).join('') + '</div>' : '') + '<p class="note cnn">' + (cs.length ? 'Para sumar un canal' : 'Todavía no tienes canales. Para habilitarlos') + ', contacta a Rutacheck.</p>' +
-    '<h3>Tus tiendas</h3><div class="cnb"><input id="canq" class="txt" placeholder="Buscar por nombre o código" aria-label="Buscar tienda" value="' + esc(ui.canq || '') + '" autocomplete="off">' + FL.map(function (f) { return f[2].length ? '<button class="cnf' + (f === F ? ' on' : '') + '" data-act="canf" data-v="' + f[0] + '" aria-pressed="' + (f === F) + '">' + f[1] + ': ' + f[2].length + '</button>' : ''; }).join('') + '</div>' +
+    '<h3>Tus tiendas</h3><div class="cnb"><input id="canq" class="txt" placeholder="Buscar por nombre o código" aria-label="Buscar tienda" value="' + esc(ui.canq || '') + '" autocomplete="off">' + (vs.length > 1 || solas ? '<select id="canv" class="txt" aria-label="Asesor"><option value="">Todos los asesores</option>' + (solas ? '<option value="*"' + (ui.canv === '*' ? ' selected' : '') + '>Sin asesor</option>' : '') + vs.map(function (n) { return '<option' + (n === ui.canv ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' : '') + FL.map(function (f) { return f[2].length ? '<button class="cnf' + (f === F ? ' on' : '') + '" data-act="canf" data-v="' + f[0] + '" aria-pressed="' + (f === F) + '">' + f[1] + ': ' + f[2].length + '</button>' : ''; }).join('') + '</div>' + (l.length ? '<div class="cnth"><span>Tienda</span><span></span><span>Asesor</span><span>Canal</span></div>' : '') +
     (l.slice(0, mx).map(function (p) {
-      var esta = cs.indexOf(p.cadena) >= 0;
-      return '<div class="cnt"><b>' + (cliSel() ? '<button class="lnk" data-act="teed" data-id="' + esc(p.id) + '" aria-label="Editar ' + esc(p.name) + '">' + esc(p.name) + '</button>' : esc(p.name)) + '</b><span class="note">' + esc([p.cod, p.distrito].filter(Boolean).join(' · ')) + (S.sin19 ? '' : !geoDe(p) ? ' · <b class="tx ma">Sin ubicación</b>' : geoDe(p).ok ? '' : ' · <b class="tx wa">Por confirmar</b>') + (deBaja(p.id, hoy()) ? ' · <b class="tx ma">De baja</b>' : '') + '</span><select data-canal="' + esc(p.id) + '" aria-label="Canal de ' + esc(p.name) + '"' + (sinCanal(p) ? ' class="no"' : '') + '><option value="">' + (p.cadena ? 'Sin canal' : 'Elegir canal') + '</option>' + (p.cadena && !esta ? '<option value="' + esc(p.cadena) + '" selected disabled>' + esc(p.cadena) + ' (no habilitado)</option>' : '') + cs.map(function (c) { return '<option' + (c === p.cadena ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>';
-    }).join('') || '<p class="note">No hay tiendas con esa búsqueda.</p>') +
+      var esta = cs.indexOf(p.cadena) >= 0, d = du[p.id] || [];
+      return '<div class="cnt"><b>' + (cliSel() ? '<button class="lnk" data-act="teed" data-id="' + esc(p.id) + '" aria-label="Editar ' + esc(p.name) + '">' + esc(p.name) + '</button>' : esc(p.name)) + '</b><span class="note">' + esc([p.cod, p.distrito].filter(Boolean).join(' · ')) + (S.sin19 ? '' : !geoDe(p) ? ' · <b class="tx ma">Sin ubicación</b>' : geoDe(p).ok ? '' : ' · <b class="tx wa">Por confirmar</b>') + (deBaja(p.id, hoy()) ? ' · <b class="tx ma">De baja</b>' : '') + '</span>' + (cliSel() ? '<select data-ase="' + esc(p.id) + '" aria-label="Asesor de ' + esc(p.name) + '"' + (d.length ? '' : ' class="no"') + (ui.asb ? ' disabled' : '') + '>' + (d.length ? '' : '<option value="">Sin asesor</option>') + vs.map(function (n) { return '<option' + (n === d[0] ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' : '<span class="cna">' + esc(d.join(', ') || 'Sin asesor') + '</span>') + '<select data-canal="' + esc(p.id) + '" aria-label="Canal de ' + esc(p.name) + '"' + (sinCanal(p) ? ' class="no"' : '') + '><option value="">' + (p.cadena ? 'Sin canal' : 'Elegir canal') + '</option>' + (p.cadena && !esta ? '<option value="' + esc(p.cadena) + '" selected disabled>' + esc(p.cadena) + ' (no habilitado)</option>' : '') + cs.map(function (c) { return '<option' + (c === p.cadena ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>';
+    }).join('') || '<p class="note">No hay tiendas con esos filtros.</p>') +
     (l.length > mx ? '<button class="out" style="margin-top:14px" data-act="canm">Ver más (' + (l.length - mx) + ')</button>' : '');
 }
 /* En la nube primero se guarda y recién después se muestra */
@@ -2367,7 +2382,7 @@ document.addEventListener('click', function (e) {
   var gt = e.target.closest('[data-gtab]');
   var fs = e.target.closest('[data-fsec]');
   if ((gt || fs) && !salirSeccion()) return;
-  if (fs) { ui.fsec = fs.dataset.fsec; ui.mcn = undefined; ui.mamx = 0; ui.te = null; ui.cq = null; if (!ui.impb) { ui.imp = null; ui.chg = null; } ui.mapag = false; ui.mvis = null; ui.ed = null; ui.q = ''; ui.nxOpen = false; ui.canf = ''; ui.canq = ''; ui.canm = 0; render(); window.scrollTo(0, 0); return; }
+  if (fs) { ui.fsec = fs.dataset.fsec; ui.mcn = undefined; ui.mamx = 0; ui.te = null; ui.cq = null; if (!ui.impb) { ui.imp = null; ui.chg = null; } ui.mapag = false; ui.mvis = null; ui.ed = null; ui.q = ''; ui.nxOpen = false; ui.canf = ''; ui.canv = ''; ui.canq = ''; ui.canm = 0; render(); window.scrollTo(0, 0); return; }
   if (gt) { ui.fsec = ''; ui.mvis = null; ui.mapag = false; ui.mcn = undefined; ui.ffsel = ''; ui.ft = ''; ui.fpq = ''; ui.fmas = 0; if (ui.gtab === 'ruta' && gt.dataset.gtab === 'ruta') ui.rv = ''; ui.gtab = gt.dataset.gtab; ui.sel = null; ui.kx = null; ui.cq = null; ui.av = ''; if (!ui.impb) ui.chg = null; render(); return; }
   var b = e.target.closest('[data-act]'); if (!b) return;
   var a = b.dataset.act, d = ui.draft;
@@ -2583,9 +2598,11 @@ document.addEventListener('change', function (e) {
   if (e.target.id === 'selcta') {
     if (ui.impb) { e.target.value = ui.cliente; toast('Espera a que termine la carga'); return; }
     if (!salirSeccion()) { e.target.value = ui.cliente; return; }
-    ui.cliente = e.target.value; ui.f.marca = ''; ui.f.vend = ''; ui.sel = null; ui.kf = null; ui.kx = null; ui.te = null; ui.imp = null; ui.chg = null; ui.cq = null; ui.av = ''; ui.ffsel = ''; ui.rpd = ''; ui.canf = ''; ui.canq = ''; ui.mcn = undefined; render(); if (!ui.cliente) window.scrollTo(0, 0); return;
+    ui.cliente = e.target.value; ui.f.marca = ''; ui.f.vend = ''; ui.sel = null; ui.kf = null; ui.kx = null; ui.te = null; ui.imp = null; ui.chg = null; ui.cq = null; ui.av = ''; ui.ffsel = ''; ui.rpd = ''; ui.canf = ''; ui.canv = ''; ui.canq = ''; ui.mcn = undefined; render(); if (!ui.cliente) window.scrollTo(0, 0); return;
   }
   if (e.target.dataset && e.target.dataset.canal) { ponerCanal(TODOS.filter(function (p) { return String(p.id) === e.target.dataset.canal; })[0], e.target.value); return; }
+  if (e.target.dataset && e.target.dataset.ase) { ponerAsesor(pdvById(pid(e.target.dataset.ase)), e.target.value); return; }
+  if (e.target.id === 'canv') { ui.canv = e.target.value; ui.canm = 0; render(); return; }
   if (e.target.id === 'xlsf') { elegirExcel(e.target.files[0]); e.target.value = ''; return; }
   if (e.target.dataset && e.target.dataset.impm) { ui.imp.mes = e.target.value; render(); return; }
   if (e.target.dataset && e.target.dataset.te) { ui.te[e.target.dataset.te] = e.target.value; if (e.target.dataset.te === 'vendedor') render(); return; }
