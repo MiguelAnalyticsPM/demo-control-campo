@@ -157,11 +157,11 @@ var Nube = (function () {
       TODOS.push({ id: p.id, cod: p.codigo || '', name: p.nombre, addr: p.direccion || '', distrito: p.distrito || '', zona: p.zona || '', cadena: p.cadena || '', v: duenio[p.id] || '', ctas: ctas[p.id] || [], hora: '' });
       if (p.lat != null) S.geo[p.id] = { lat: p.lat, lng: p.lng, ok: !!p.ubic_ok };
     });
-    RP = { v: {}, x: {}, c: {}, h: {}, f: {} }; PERC = {};
+    S.codF = []; RP = { v: {}, x: {}, c: {}, h: {}, f: {} }; PERC = {};
     ruta.slice().sort(function (a, b) { return a.orden - b.orden; }).forEach(function (r) { var n = PN[r.vendedor_id]; if (!n) return; (RP.c[n] = RP.c[n] || []).push(r.punto_id); if (r.desde || r.hasta) RP.f[n + '|' + r.punto_id] = { a: r.desde || '', b: r.hasta || '' }; if (r.vendedor_id === me.id) RP.h[r.punto_id] = r.hora || ''; });
     VENDS.forEach(function (v) { RP.c[v.n] = RP.c[v.n] || []; });
     /* El supervisor trabaja con las tiendas de su equipo */
-    if (me.rol === 'supervisor') { var mias = {}; VENDS.forEach(function (v) { RP.c[v.n].forEach(function (id) { mias[id] = 1; }); }); var qd = TODOS.filter(function (p) { return mias[p.id]; }); TODOS.length = 0; qd.forEach(function (p) { TODOS.push(p); }); }
+    if (me.rol === 'supervisor') { var mias = {}; VENDS.forEach(function (v) { RP.c[v.n].forEach(function (id) { mias[id] = 1; }); }); var qd = TODOS.filter(function (p) { return mias[p.id]; }); S.codF = TODOS.filter(function (p) { return !mias[p.id] && p.cod; }).map(function (p) { return { id: p.id, cod: p.cod, name: p.name }; }); TODOS.length = 0; qd.forEach(function (p) { TODOS.push(p); }); }
     ponerDuenos();
     api.paso = 'rutas'; await api.leerPlan(); await api.leerCuotas();
     S.cola = (S.cola || []).filter(function (v) { return v.vid === me.id; });

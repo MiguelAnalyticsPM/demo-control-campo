@@ -148,7 +148,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '28-dic b65';
+var VERSION = '28-dic b66';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -1798,6 +1798,9 @@ function extraExcel(x, p) {
   if (u) { var g = leerUbic(u); if (g.mal) return g; if (!p || ubicTxt(g) !== ubicTxt(geoDe(p))) o.geo = { lat: g.lat, lng: g.lng, ok: true }; }
   return o;
 }
+/* Los códigos no se repiten en toda la empresa. Incluye las tiendas que el supervisor no ve porque son de otro equipo */
+function conCodigo() { return TODOS.concat(CLOUD ? S.codF || [] : TFUERA).filter(function (p) { return p.cod; }); }
+function ajena(p) { return TODOS.indexOf(p) < 0; }
 function mismoCod(a, b) { return !!a && !!b && norm(a) === norm(b); }
 /* Filas de una hoja como { encabezado: valor }, con su número de fila. Los encabezados se buscan por nombre: mover columnas no rompe nada */
 function filasHoja(wb, nombre, clave) {
@@ -1830,14 +1833,14 @@ function leerPlantilla(wb) {
     if (mes !== '' && mes !== undefined && !(n > 0)) return mal('Equipo', x._f, x.nombre, 'La venta del mes debe ser un número');
     if (t) tipos[v.n] = t; R.vend.push({ n: v.n, t: t || '', mes: n > 0 ? Math.round(n) : 0 });
   });
-  var pto = {}, yaC = {}, porC = {}; TODOS.forEach(function (p) { pto[claveTienda(p.name, p.addr)] = p; }); tiendasCta().forEach(function (p) { if (p.cod) porC[norm(p.cod)] = p; });
+  var pto = {}, yaC = {}, porC = {}; TODOS.forEach(function (p) { pto[claveTienda(p.name, p.addr)] = p; }); conCodigo().forEach(function (p) { porC[norm(p.cod)] = p; });
   T.forEach(function (x) {
     var s = String(x.semana === undefined ? '' : x.semana).trim(), k = s === '1' ? 10 : s === '2' ? 20 : 0; x.dias = [1, 2, 3, 4, 5, 6].filter(function (d) { return String(x[norm(DLET[d])] || '').trim() !== ''; }).map(function (d) { return k + d; });
     if (s && !k && norm(s) !== 'todas') return mal('Tiendas', x._f, x.nombre, 'Semana debe ser Todas, 1 o 2');
     var r = revisarTienda(x, tipos); if (r.mal) return mal('Tiendas', x._f, x.nombre, r.mal);
     var c = claveTienda(r.t.name, r.t.addr); if (ya[c]) return mal('Tiendas', x._f, x.nombre, 'Repetida, igual que la fila ' + ya[c]);
     var k1 = norm(x.codigo === undefined ? '' : x.codigo), pc = porC[k1], p = pc || pto[c]; if (k1 && yaC[k1]) return mal('Tiendas', x._f, x.nombre, 'Código repetido, igual que la fila ' + yaC[k1]);
-    if (pc && pto[c] && pto[c] !== pc) return mal('Tiendas', x._f, x.nombre, 'El código ' + x.codigo + ' ya es de ' + pc.name);
+    if (pc && (ajena(pc) || (pto[c] && pto[c] !== pc))) return mal('Tiendas', x._f, x.nombre, 'El código ' + x.codigo + ' ya es de ' + pc.name);
     var ex = extraExcel(x, p); if (ex.mal) return mal('Tiendas', x._f, x.nombre, ex.mal); Object.assign(r.t, ex);
     ya[c] = x._f; if (k1) yaC[k1] = x._f; if (p) { r.t.id = p.id; R.act++; } else R.nue++; R.ti.push(r.t);
   });
@@ -1968,7 +1971,7 @@ function guardarTienda() {
   if (igual || baja) { var v = vendsF()[0]; r = v ? revisarTienda(Object.assign({}, x, { vendedor: v.n, dias: [1] }), {}) : { mal: 'Esta cuenta no tiene asesores' }; } else r = revisarTienda(x, {});
   if (!r.mal && TODOS.some(function (p) { return p.id !== x.id && claveTienda(p.name, p.addr) === claveTienda(r.t.name, r.t.addr); })) r = { mal: 'Ya hay una tienda con ese nombre y esa dirección' };
   if (!r.mal && !S.sin19) {
-    var cod = String(x.cod || '').trim(), ub = x.ubic.trim(), g = ub ? leerUbic(ub) : null, otra = tiendasCta().filter(function (p) { return p.id !== x.id && mismoCod(p.cod, cod); })[0];
+    var cod = String(x.cod || '').trim(), ub = x.ubic.trim(), g = ub ? leerUbic(ub) : null, otra = conCodigo().filter(function (p) { return p.id !== x.id && mismoCod(p.cod, cod); })[0];
     if (otra) r = { mal: 'El código ' + cod + ' ya es de ' + otra.name }; else if (g && g.mal) r = { mal: g.mal };
     else { r.t.cod = cod; if (ub !== x.u0 || x.ucf) r.t.geo = g ? { lat: g.lat, lng: g.lng, ok: true } : null; }
   }

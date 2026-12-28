@@ -340,7 +340,7 @@ function leerCambios(wb) {
   });
   /* Ningún código puede quedar en dos tiendas, contando las que no vienen en el archivo */
   var fin = {}, qc = function (r) { return norm(r.x.codigo === undefined ? '' : r.x.codigo) || (r.p && r.p.cod ? norm(r.p.cod) : ''); };
-  tiendasCta().forEach(function (p) { if (p.cod && !R.fi.some(function (r) { return r.p === p; })) fin[norm(p.cod)] = p.name; });
+  conCodigo().forEach(function (p) { if (!R.fi.some(function (r) { return r.p === p; })) fin[norm(p.cod)] = p.name; });
   R.fi = R.fi.filter(function (r) { var k = qc(r); if (k && fin[k]) { R.mal.push({ f: r.f, n: r.x.nombre, t: 'El código ' + (r.x.codigo || r.p.cod) + ' ya es de ' + fin[k] }); return false; } if (k) fin[k] = r.x.nombre; return true; });
   var h = mesK(Date.now()); R.desde = R.mes > h ? R.mes + '-01' : hoy(); return R;
 }
