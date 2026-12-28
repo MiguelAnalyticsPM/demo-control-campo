@@ -265,11 +265,12 @@ var Nube = (function () {
       r[k] = x;
     }); return r;
   }
-  function conUrl(o) {
+  function conUrl(o, sinFirma) {
     var r = {}, full = {};
     Object.keys(o || {}).forEach(function (k) {
       var x = o[k];
-      if (typeof x === 'string' && x.indexOf('foto2:') === 0) { full[k] = x.slice(6); r[k] = URLS[x.slice(6).replace(/\.jpg$/, '_720.jpg')] || ''; }
+      if (sinFirma && typeof x === 'string' && /^foto2?:/.test(x)) { full[k] = x.replace(/^foto2?:/, ''); r[k] = '(foto)'; }
+      else if (typeof x === 'string' && x.indexOf('foto2:') === 0) { full[k] = x.slice(6); r[k] = URLS[x.slice(6).replace(/\.jpg$/, '_720.jpg')] || ''; }
       else r[k] = (typeof x === 'string' && x.indexOf('foto:') === 0) ? (URLS[x.slice(5)] || '') : x;
     });
     Object.defineProperty(r, '__full', { value: full, enumerable: false }); return r;
@@ -280,11 +281,16 @@ var Nube = (function () {
   function sino(x) { return x === true ? 'Sí' : x === false ? 'No' : ''; }
   function marcaDe(m) { var o = { expo: sino(m.exhibicion_correcta), quiebre: sino(m.quiebre) }; MEDK.forEach(function (k) { if (m.medidas && m.medidas[k] !== undefined) o[k] = m.medidas[k]; }); if (m.precio != null) o.precio = Number(m.precio).toFixed(2); return o; }
   function bool(x) { return x ? x === 'Sí' : null; }
-  api.leer = async function (dias, soloMias) {
-    var desde = iso(Date.now() - dias * 86400000);
-    var vq = function () { var b = sb.from('visitas').select('*').gte('inicio', desde).order('inicio', { ascending: false }).order('id'); return soloMias ? b.eq('vendedor_id', me.id) : b; };
-    var mq = function () { var b = sb.from('visita_marcas').select('*').gte('inicio', desde).order('id'); return b; };
-    var fq = function () { return sb.from('fotos').select('*').gte('inicio', desde).order('id'); };
+  api.leer = function (dias, soloMias) { return leerCompleto(function (q) { return q.gte('inicio', iso(Date.now() - dias * 86400000)); }, soloMias, true); };
+  /* Para Descargar datos: todo el detalle entre dos fechas. No firma las fotos: solo se piden las que se van a bajar */
+  api.leerRango = async function (a, b) {
+    await cambiosDesde(a, b); return leerCompleto(function (q) { return q.gte('inicio', iso(a)).lt('inicio', iso(b)); }, false, false);
+  };
+  async function cambiosDesde(a, b) { if (RP.falta) return; var c1 = dkey(a), c2 = [masDias(hoy(), -31), dkey(b)].sort()[0]; if (c1 < c2) ponerCambios(await pedirCambios(c1, c2), c1, c2); }
+  async function leerCompleto(en, soloMias, firma) {
+    var vq = function () { var b = en(sb.from('visitas').select('*')).order('inicio', { ascending: false }).order('id'); return soloMias ? b.eq('vendedor_id', me.id) : b; };
+    var mq = function () { return en(sb.from('visita_marcas').select('*')).order('id'); };
+    var fq = function () { return en(sb.from('fotos').select('*')).order('id'); };
     var R = await Promise.all([todas(vq), todas(mq), todas(fq)]);
     var mid = {}; S.cfg.marcas.forEach(function (m) { mid[m._id] = m.n; });
     var mv = {}; R[1].forEach(function (m) { (mv[m.visita_id] = mv[m.visita_id] || []).push(m); });
@@ -292,7 +298,7 @@ var Nube = (function () {
     var rutas = []; R[2].forEach(function (f) { rutas.push(thumb(f)); });
     R[0].forEach(function (r) { sinFoto(r.datos_adicionales, rutas); });
     R[1].forEach(function (m) { sinFoto(m.datos_adicionales, rutas); });
-    await firmar(rutas);
+    if (firma) await firmar(rutas);
     return R[0].map(function (r) {
       var v = { id: r.id, pdv: r.punto_id, vend: PN[r.vendedor_id] || '', ts: Date.parse(r.inicio), dur: r.duracion_min || 0, vid: r.vendedor_id };
       if (r.estado === 'no_visitado') { Object.assign(v, noVis((r.motivo_no_visita || '').replace(/^Ausencia del vendedor/, 'Ausencia del asesor'))); v.aus = /^Ausencia del asesor/.test(v.motivo); return v; }
@@ -301,19 +307,21 @@ var Nube = (function () {
       (mv[r.id] || []).forEach(function (m) {
         var n = mid[m.marca_id]; if (!n) return;
         v.marcas[n] = marcaDe(m);
-        var ex = conUrl(m.datos_adicionales); if (Object.keys(ex).length) { v.marcas[n].extra = ex; v.marcas[n].xfull = ex.__full; }
+        var ex = conUrl(m.datos_adicionales, !firma); if (Object.keys(ex).length) { v.marcas[n].extra = ex; v.marcas[n].xfull = ex.__full; }
       });
       v.fotos = []; v.fotosFull = [];
-      (fv[r.id] || []).forEach(function (f) { var u = URLS[thumb(f)]; if (u) { v.fotos.push(u); v.fotosFull.push(f.ruta); } });
-      v.extra = conUrl(r.datos_adicionales); v.xfull = v.extra.__full;
+      v.nf = (fv[r.id] || []).length;
+      if (!firma) v.fotosFull = (fv[r.id] || []).map(function (f) { return f.ruta; });
+      else (fv[r.id] || []).forEach(function (f) { var u = URLS[thumb(f)]; if (u) { v.fotos.push(u); v.fotosFull.push(f.ruta); } });
+      v.extra = conUrl(r.datos_adicionales, !firma); v.xfull = v.extra.__full;
       if (r.lat != null) v.gps = { lat: r.lat, lng: r.lng, acc: r.precision_m || 0 };
       v.dist = r.distancia_m || 0; v.fuera = !!r.fuera_de_rango; v.simulado = !!r.simulado;
       return v;
     });
-  };
+  }
   /* Para Resumen y reportes de meses pasados: solo cifras, sin fotos */
   api.leerPeriodo = async function (a, b) {
-    if (!RP.falta) { var c1 = dkey(a), c2 = [masDias(hoy(), -31), dkey(b)].sort()[0]; if (c1 < c2) ponerCambios(await pedirCambios(c1, c2), c1, c2); }
+    await cambiosDesde(a, b);
     var q = function (t, campos) { return todas(function () { return sb.from(t).select(campos).gte('inicio', iso(a)).lt('inicio', iso(b)).order('id'); }); };
     var R = await Promise.all([q('visitas', 'id,punto_id,vendedor_id,inicio,estado,motivo_no_visita,venta,monto_venta,unidades_venta' + (CUO.falta ? '' : ',venta_det')), q('visita_marcas', 'id,visita_id,marca_id,exhibicion_correcta,quiebre,precio' + (S.cfg.med ? ',medidas' : ''))]);
     var mid = {}, mv = {}; S.cfg.marcas.forEach(function (m) { mid[m._id] = m.n; });
