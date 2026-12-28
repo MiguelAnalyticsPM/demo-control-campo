@@ -458,3 +458,4 @@ button.cta:hover{background:#F3F9FB}.cta:focus-visible{outline:2px solid var(--a
 .gtp{padding:12px 20px 0}.gtp h4{margin:0 0 4px;font-size:13.5px;font-weight:600}.gtp h4 span{font-weight:400;color:var(--mut,#64748B)}.gtp .tir{padding:0 0 10px;margin-left:-4px}
 .dxt{padding:2px 0 14px;margin:0!important}.sw:has([id^="vfci_"]:not(:checked))+.sw{display:none}
 @media (max-width:700px){.dxt{flex-wrap:wrap!important}}
+.mmt .mdn .note{display:block;margin-top:2px}button.mdi{width:100%;justify-content:flex-end;color:var(--ink);font-weight:600}button.mdi span{flex:1;text-align:right;white-space:nowrap}button.mdi i{font-style:normal;color:var(--mut)}button.mdi:hover{border-color:var(--acc)}.mmt .mdh>span:nth-child(2){text-align:right;padding-right:11px}
