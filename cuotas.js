@@ -146,6 +146,27 @@ function avanceVend(n, P, vis) {
   }).join('') + '</tbody></table><p class="note avn">El color compara con lo que ya debería ir vendido a la fecha.</p></div>';
 }
 
+/* ---------- Cuota del mes en la lista de Tiendas: se escribe ahí mismo y se guarda al salir de la casilla ---------- */
+function cuotaCelda(p, tiene) {
+  var c = cliSel(), k = mesK(Date.now()), id = String(p.id), q = partesT(c, k, id), t = sumaP(q), ks = colsCon(c, [q]), fijo = bloqueada(c, k, id) ? ' readonly title="La definió: Gerente"' : '';
+  if (!t && (!tiene || !mideVenta(c, p))) return '<span class="cnc cnn0" title="' + (tiene ? 'En su canal no se mide la venta' : 'Primero elige su asesor') + '">—</span>';
+  var caja = function (x, lab) { return '<span class="mdi"><i>S/</i><input data-cm="' + esc(id) + '" data-ck="' + esc(x) + '" inputmode="numeric" autocomplete="off" placeholder="—" aria-label="' + esc(lab + ' de ' + p.name) + '" value="' + numC(q[x]) + '"' + fijo + '></span>'; };
+  if (ks.length === 1) return '<span class="cnc"><em>Cuota</em>' + caja(ks[0], 'Cuota') + '</span>';
+  var ab = ui.cuab === id;
+  return '<button class="cnc mdi cnqb" data-act="cuab" data-id="' + esc(id) + '" aria-expanded="' + ab + '" aria-label="Cuota de ' + esc(p.name) + '"><em>Cuota</em><span data-cmt="' + esc(id) + '">' + (t ? soles(t) : 'Poner cuota') + '</span><i aria-hidden="true">' + (ab ? '⌃' : '⌄') + '</i></button>' +
+    (ab ? '<div class="cnd">' + ks.map(function (x) { return '<label><span>' + esc(nomCol(x)) + '</span>' + caja(x, nomCol(x)) + '</label>'; }).join('') + '</div>' : '');
+}
+/* Un cambio espera al anterior: así dos categorías de la misma tienda no se pisan */
+var colaCuota = Promise.resolve();
+function cuotaAqui(i) {
+  var c = cliSel(), k = mesK(Date.now()), id = i.dataset.cm, x = i.dataset.ck, n = leeMonto(i.value), a = partesT(c, k, id)[x] || 0; if (i.readOnly) { i.value = i.defaultValue; return; }
+  if (n !== n) { i.value = i.defaultValue; toast('Escribe un monto, por ejemplo 1500'); return; }
+  i.value = numC(n); i.defaultValue = i.value; if (n === a) return;
+  colaCuota = colaCuota.then(function () { var p = partesT(c, k, id), l = {}; if (n) p[x] = n; else delete p[x]; l[id] = p; return guardarCuotas(c, k, l); }).then(function () {
+    save(); var t = document.querySelector('[data-cmt="' + id + '"]'), s = cuotaTienda(c, k, id); if (t) t.textContent = s ? soles(s) : 'Poner cuota'; toast(n ? 'Cuota guardada' : 'Cuota quitada');
+  }, function (e) { i.value = i.defaultValue = numC(a); toast('No se guardó: ' + ((e && e.message) || 'sin conexión')); });
+}
+
 /* ---------- Tabla de cuotas, tipo Excel ----------
    ui.cq = { c: cuenta, k: mes, ed: { tienda: { columna: soles } }, sel: { tienda: 1 }, un: cambios anteriores, v, d, q: filtros, mx, her: herramienta } */
 function cq() { if (!ui.cq || ui.cq.c !== cliSel()) ui.cq = { c: cliSel(), k: mesK(Date.now()), ed: {}, sel: {}, un: [], v: '', d: '', q: '', mx: 100, her: '', msj: '' }; return ui.cq; }
@@ -272,6 +293,7 @@ function accionCuotas(a, b) {
 }
 document.addEventListener('change', function (e) {
   var d = e.target.dataset || {}, x;
+  if (d.cm) { cuotaAqui(e.target); return; }
   if (d.ci) { cqEscribir(e.target); return; }
   if (d.cq) { x = cq(); if (d.cq === 'k' && cqCambios() && !salirSeccion()) { e.target.value = x.k; return; } if (d.cq === 'k') { x.ed = {}; x.un = []; x.msj = ''; } x[d.cq] = e.target.value; x.mx = 100; render(); return; }
   if (d.cs) {
@@ -286,9 +308,10 @@ document.addEventListener('paste', function (e) {
   var i = e.target; if (!i.dataset || !i.dataset.ci || i.readOnly) return; var t = (e.clipboardData || window.clipboardData).getData('text'); if (!/[\t\n]/.test(t.replace(/\r?\n$/, ''))) return;
   e.preventDefault(); cqPegar(i, t);
 });
-document.addEventListener('focusin', function (e) { if (e.target.dataset && e.target.dataset.ci && e.target.select) e.target.select(); });
+document.addEventListener('focusin', function (e) { if (e.target.dataset && e.target.dataset.cm && e.target.readOnly) toast('La definió el gerente'); if (e.target.dataset && (e.target.dataset.ci || e.target.dataset.cm) && e.target.select) e.target.select(); });
 document.addEventListener('keydown', function (e) {
   var i = e.target; if (i.id === 'cqp' || i.id === 'cqm') { if (e.key === 'Enter') { e.preventDefault(); cqAplicar(); } return; }
+  if (i.dataset && i.dataset.cm && e.key === 'Enter') { e.preventDefault(); var ca = Array.prototype.slice.call(document.querySelectorAll('[data-cm]')), sg = ca[ca.indexOf(i) + 1]; if (sg) sg.focus(); else i.blur(); return; }
   if (!i.dataset || !i.dataset.ci) return; var d = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!d) return; e.preventDefault();
   var l = Array.prototype.filter.call(document.querySelectorAll('.cq [data-ci]'), function (x) { return x.dataset.ck === i.dataset.ck; }), n = l[l.indexOf(i) + d]; if (n) n.focus(); else i.blur();
 });
