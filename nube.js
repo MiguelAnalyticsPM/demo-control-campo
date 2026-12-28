@@ -276,7 +276,7 @@ var Nube = (function () {
   }
   api.firmar = firmar; api.url = function (r) { return URLS[r]; };
   /* Una marca revisada: lo que no se preguntó queda vacío */
-  var MEDK = ['disp', 'f', 'ft', 'plano', 'promo', 'esp', 'mat', 'pa'];
+  var MEDK = ['disp', 'f', 'ft', 'fp', 'plano', 'promo', 'esp', 'mat', 'pa'];
   function sino(x) { return x === true ? 'Sí' : x === false ? 'No' : ''; }
   function marcaDe(m) { var o = { expo: sino(m.exhibicion_correcta), quiebre: sino(m.quiebre) }; MEDK.forEach(function (k) { if (m.medidas && m.medidas[k] !== undefined) o[k] = m.medidas[k]; }); if (m.precio != null) o.precio = Number(m.precio).toFixed(2); return o; }
   function bool(x) { return x ? x === 'Sí' : null; }
@@ -340,7 +340,7 @@ var Nube = (function () {
         api.ult = {};
         vs.slice().sort(function (a, b) { return a.ts - b.ts; }).forEach(function (v) {
           if (!atendida(v)) return;
-          Object.keys(v.marcas).forEach(function (k) { (api.ult[v.pdv] = api.ult[v.pdv] || {})[k] = Object.assign({}, v.marcas[k], { extra: undefined, ts: v.ts }); });
+          Object.keys(v.marcas).forEach(function (k) { var u = api.ult[v.pdv] = api.ult[v.pdv] || {}; u[k] = conFrentes(Object.assign({}, v.marcas[k], { extra: undefined, ts: v.ts }), u[k], v.ts); });
         });
       } else {
         api.vis = vs;
