@@ -57,12 +57,12 @@ var Nube = (function () {
   api.paso = 'inicio';
   var CK = 'demo_v1f_cache';
   function guardarCache() {
-    try { localStorage.setItem(CK, JSON.stringify({ me: me, org: org, CU: CU, CUID: CUID, PN: PN, known: known, cfg: S.cfg, vends: VENDS, todos: TODOS, ruta: PUNTOS, rp: RP, cuo: CUO, equipo: S.equipo, geo: S.geo, email: USERS[0] && USERS[0].email })); } catch (e) {}
+    try { localStorage.setItem(CK, JSON.stringify({ me: me, org: org, CU: CU, CUID: CUID, PN: PN, known: known, cfg: S.cfg, vends: VENDS, todos: TODOS, ruta: PUNTOS, rp: RP, cuo: CUO, equipo: S.equipo, geo: S.geo, sin19: S.sin19, email: USERS[0] && USERS[0].email })); } catch (e) {}
   }
   function leerCache() { try { return JSON.parse(localStorage.getItem(CK) || 'null'); } catch (e) { return null; } }
   function restaurar(c) {
     me = c.me; api.me = me; org = c.org; api.org = org; CU = c.CU; CUID = c.CUID; PN = c.PN; known = c.known;
-    S.cfg = c.cfg; api.snap = snapshot(); S.geo = c.geo || {};
+    S.cfg = c.cfg; api.snap = snapshot(); S.geo = c.geo || {}; S.sin19 = !!c.sin19;
     VENDS.length = 0; c.vends.forEach(function (x) { VENDS.push(x); });
     TODOS.length = 0; c.todos.forEach(function (x) { TODOS.push(x); });
     PUNTOS.length = 0; c.ruta.forEach(function (x) { PUNTOS.push(x); });
@@ -152,10 +152,10 @@ var Nube = (function () {
     S.user = user.email;
     var duenio = {}, ctas = {}, cv = {}; perfiles.forEach(function (p) { cv[p.id] = CU[p.cuenta_id] || ''; });
     ruta.forEach(function (r) { if (!duenio[r.punto_id]) duenio[r.punto_id] = PN[r.vendedor_id] || ''; (ctas[r.punto_id] = ctas[r.punto_id] || []).push(cv[r.vendedor_id]); });
-    TODOS.length = 0; S.geo = {};
+    TODOS.length = 0; S.geo = {}; S.sin19 = puntos.length > 0 && !('codigo' in puntos[0]); /* existen codigo y ubic_ok (SQL 19) */
     puntos.forEach(function (p) {
-      TODOS.push({ id: p.id, name: p.nombre, addr: p.direccion || '', distrito: p.distrito || '', zona: p.zona || '', cadena: p.cadena || '', v: duenio[p.id] || '', ctas: ctas[p.id] || [], hora: '' });
-      if (p.lat != null) S.geo[p.id] = { lat: p.lat, lng: p.lng };
+      TODOS.push({ id: p.id, cod: p.codigo || '', name: p.nombre, addr: p.direccion || '', distrito: p.distrito || '', zona: p.zona || '', cadena: p.cadena || '', v: duenio[p.id] || '', ctas: ctas[p.id] || [], hora: '' });
+      if (p.lat != null) S.geo[p.id] = { lat: p.lat, lng: p.lng, ok: !!p.ubic_ok };
     });
     RP = { v: {}, x: {}, c: {}, h: {}, f: {} }; PERC = {};
     ruta.slice().sort(function (a, b) { return a.orden - b.orden; }).forEach(function (r) { var n = PN[r.vendedor_id]; if (!n) return; (RP.c[n] = RP.c[n] || []).push(r.punto_id); if (r.desde || r.hasta) RP.f[n + '|' + r.punto_id] = { a: r.desde || '', b: r.hasta || '' }; if (r.vendedor_id === me.id) RP.h[r.punto_id] = r.hora || ''; });
@@ -234,7 +234,13 @@ var Nube = (function () {
 
   /* Tiendas nuevas o cambiadas y su vendedor. quitar = [[vendedor, tienda, último día]] que pasan a otra persona o se dan de baja. Repetirlo no duplica */
   api.tiendasSet = async function (l, quitar) {
-    var fila = function (t) { return { nombre: t.name, direccion: t.addr, distrito: t.distrito, zona: t.zona || null, cadena: t.cadena }; }, ver = function (r) { if (r.error) throw new Error(err(r.error)); return r; };
+    var fila = function (t) {
+      var f = { nombre: t.name, direccion: t.addr, distrito: t.distrito, zona: t.zona || null, cadena: t.cadena }; if (S.sin19) return f;
+      /* Una tienda nueva va siempre completa: al subir varias juntas, todas deben llevar las mismas columnas */
+      if (t.nueva || t.cod !== undefined) f.codigo = t.cod || null;
+      if (t.nueva || t.geo !== undefined) { f.lat = t.geo ? t.geo.lat : null; f.lng = t.geo ? t.geo.lng : null; f.ubic_ok = !!t.geo; }
+      return f;
+    }, ver = function (r) { if (r.error) throw new Error(err(r.error)); return r; };
     var nue = l.filter(function (t) { return t.nueva; }), act = l.filter(function (t) { return !t.nueva; }), con = l.filter(function (t) { return t.v; }), i;
     for (i = 0; i < nue.length; i += 200) ver(await sb.from('puntos').upsert(nue.slice(i, i + 200).map(function (t) { return Object.assign({ id: t.id, org_id: org }, fila(t)); }), { onConflict: 'id' }));
     for (i = 0; i < act.length; i += 10) (await Promise.all(act.slice(i, i + 10).map(function (t) { return sb.from('puntos').update(fila(t)).eq('id', t.id); }))).forEach(ver);

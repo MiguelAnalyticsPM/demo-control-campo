@@ -311,33 +311,37 @@ function bajarTiendas() {
   if (typeof XLSX === 'undefined') { toast('No se cargó el generador de Excel. Revisa tu conexión y recarga.'); return; }
   var c = cliSel(), mes = ui.fsec === 'cuotas' ? cq().k : mesK(Date.now()), ref = mes < mesK(Date.now()) ? finMes(mes) : mes > mesK(Date.now()) ? mes + '-01' : hoy();
   var l = tiendasCta().map(function (p) { return filaActual(c, p, ref, mes); }).sort(function (a, b) { return (a.baja ? 1 : 0) - (b.baja ? 1 : 0) || a.v.localeCompare(b.v, 'es') || a.p.name.localeCompare(b.p.name, 'es'); }), ks = CUO.falta ? [] : colsCon(c, l.map(function (r) { return r.q; }));
-  var cab = ['Nombre', 'Dirección', 'Distrito', 'Canal', 'Asesor', 'Estado', 'Semana'].concat(DLET.slice(1), ks.map(hojaCuota), ['Mes', 'Código (no tocar)']);
-  var m = [['Tiendas de ' + c + '. Cuotas de ' + mesNom(mes)], cab].concat(l.map(function (r) { return [r.p.name, r.p.addr, r.p.distrito, r.p.cadena, r.v, r.baja ? 'De baja' : 'Activa', r.dias.s].concat([1, 2, 3, 4, 5, 6].map(function (d) { return r.dias.d.indexOf(d) >= 0 ? 'x' : ''; }), ks.map(function (k) { return r.q[k] || ''; }), [mes, String(r.p.id)]); }));
+  var ex = !S.sin19, cab = (ex ? ['Código'] : []).concat(['Nombre', 'Dirección', 'Distrito'], ex ? ['Ubicación'] : [], ['Canal', 'Asesor', 'Estado', 'Semana'], DLET.slice(1), ks.map(hojaCuota), ['Mes', 'Id (no tocar)']);
+  var m = [['Tiendas de ' + c + '. Cuotas de ' + mesNom(mes)], cab].concat(l.map(function (r) { return (ex ? [r.p.cod || ''] : []).concat([r.p.name, r.p.addr, r.p.distrito], ex ? [ubicTxt(geoDe(r.p))] : [], [r.p.cadena, r.v, r.baja ? 'De baja' : 'Activa', r.dias.s], [1, 2, 3, 4, 5, 6].map(function (d) { return r.dias.d.indexOf(d) >= 0 ? 'x' : ''; }), ks.map(function (k) { return r.q[k] || ''; }), [mes, String(r.p.id)]); }));
   var h = XLSX.utils.aoa_to_sheet(m), n = cab.length, R = XLSX.utils.encode_range({ s: { r: 1, c: 0 }, e: { r: m.length - 1, c: n - 3 } });
-  h['!cols'] = cab.map(function (t, i) { return i > n - 3 ? { hidden: true, wch: 10 } : { wch: i === 0 ? 28 : i === 1 ? 38 : i < 5 ? 20 : i < 7 ? 10 : i < 13 ? 5 : 22 }; }); h['!autofilter'] = { ref: R };
-  for (var f = 2; f < m.length; f++) for (var j = 13; j < n - 2; j++) { var z = h[XLSX.utils.encode_cell({ r: f, c: j })]; if (z && z.t === 'n') z.z = '#,##0'; }
-  var ay = XLSX.utils.aoa_to_sheet([['Cómo usarlo'], ['1. Cambia solo lo necesario. Lo que no toques queda igual.'], ['2. Para una tienda nueva, agrega una fila al final.'], ['3. Para sacar una tienda, escribe De baja en Estado.'], ['4. En los días de visita, marca con una x.'], ['5. Sube el archivo en Rutacheck: verás los cambios antes de guardarlos.'], [''], ['Canales'], [canales([c]).join(', ')], ['Asesores'], [vendsF().map(function (v) { return v.n; }).join(', ')]]); ay['!cols'] = [{ wch: 80 }];
+  h['!cols'] = cab.map(function (t, i) { return i > n - 3 ? { hidden: true, wch: 10 } : { wch: { 'Nombre': 28, 'Dirección': 38, 'Ubicación': 24, 'Código': 12, 'Estado': 10, 'Semana': 10 }[t] || (DLET.indexOf(t) > 0 ? 5 : 20) }; }); h['!autofilter'] = { ref: R };
+  for (var f = 2; f < m.length; f++) for (var j = cab.indexOf(DLET[6]) + 1; j < n - 2; j++) { var z = h[XLSX.utils.encode_cell({ r: f, c: j })]; if (z && z.t === 'n') z.z = '#,##0'; }
+  var ay = XLSX.utils.aoa_to_sheet([['Cómo usarlo'], ['1. Cambia solo lo necesario. Lo que no toques queda igual.'], ['2. Para una tienda nueva, agrega una fila al final.'], ['3. Para sacar una tienda, escribe De baja en Estado.'], ['4. En los días de visita, marca con una x.'], ['5. Ubicación: las coordenadas que copias de Google Maps, así: -12.046374, -77.042793. Al cambiarla queda confirmada.'], ['6. Sube el archivo en Rutacheck: verás los cambios antes de guardarlos.'], [''], ['Canales'], [canales([c]).join(', ')], ['Asesores'], [vendsF().map(function (v) { return v.n; }).join(', ')]]); ay['!cols'] = [{ wch: 80 }];
   var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, h, 'Tiendas'); XLSX.utils.book_append_sheet(wb, ay, 'Ayuda');
   guardarArchivo(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'rutacheck-tiendas-' + norm(c).replace(/[^a-z0-9]+/g, '-') + '-' + mes + '.xlsx');
 }
 /* Lee el Excel descargado. null si no es ese archivo (puede ser la plantilla inicial) */
 function leerCambios(wb) {
-  var T = filasHoja(wb, 'Tiendas', 'direccion'); if (!T || !T.length || !('codigo (no tocar)' in T[0])) return null;
-  var c = cliSel(), porId = {}, porN = {}, ya = {}, R = { c: c, fi: [], mal: [], cols: null }, ms = T.map(function (x) { return String(x.mes || ''); }).filter(function (k) { return /^\d{4}-\d\d$/.test(k); }); R.mes = ms[0] || mesK(Date.now());
-  tiendasCta().forEach(function (p) { porId[String(p.id)] = p; porN[claveTienda(p.name, p.addr)] = p; });
+  var T = filasHoja(wb, 'Tiendas', 'direccion'); if (!T || !T.length || !('id (no tocar)' in T[0] || 'codigo (no tocar)' in T[0])) return null;
+  var c = cliSel(), porId = {}, porN = {}, porC = {}, ya = {}, R = { c: c, fi: [], mal: [], cols: null }, ms = T.map(function (x) { return String(x.mes || ''); }).filter(function (k) { return /^\d{4}-\d\d$/.test(k); }); R.mes = ms[0] || mesK(Date.now());
+  tiendasCta().forEach(function (p) { porId[String(p.id)] = p; porN[claveTienda(p.name, p.addr)] = p; if (p.cod) porC[norm(p.cod)] = p; });
   /* Columnas de cuota: por el nombre de la categoría o marca */
   var ks = cuoCols(c); Object.keys(CUO.m).forEach(function (k) { ks = colsCon(c, [ks.reduce(function (o, y) { o[y] = 1; return o; }, {})].concat(Object.keys(cuoDe(c, k)).map(function (id) { return partesT(c, k, id); }))); });
   Object.keys(T[0]).forEach(function (h) { if (!/^cuota\b/.test(h)) return; var k = ks.filter(function (y) { return norm(hojaCuota(y)) === h; })[0]; if (k) (R.cols = R.cols || []).push([h, k]); else R.mal.push({ f: '', n: h.replace(/^cuota /, '').replace(/ \(s\/\)$/, ''), t: 'No es una categoría o marca de esta cuenta. Esa columna no se lee' }); });
   T.forEach(function (x) {
-    var mal = function (t) { R.mal.push({ f: x._f, n: x.nombre, t: t }); }, cod = String(x['codigo (no tocar)'] || ''), cl = claveTienda(x.nombre || '', x.direccion || ''), p = porId[cod];
+    var mal = function (t) { R.mal.push({ f: x._f, n: x.nombre, t: t }); }, cod = String(x['id (no tocar)'] || x['codigo (no tocar)'] || ''), suyo = norm(x.codigo === undefined ? '' : x.codigo), cl = claveTienda(x.nombre || '', x.direccion || ''), p = porId[cod];
     /* Una fila copiada trae el código de otra: si cambió nombre y dirección, es una tienda nueva */
-    if (p && ya[p.id] && claveTienda(p.name, p.addr) !== cl) p = null; if (!p) p = porN[cl] || null;
+    if (p && ya[p.id] && claveTienda(p.name, p.addr) !== cl) p = null; if (!p) p = porC[suyo] || porN[cl] || null;
     if (p && ya[p.id]) return mal('Repetida, igual que la fila ' + ya[p.id]); if (p) ya[p.id] = x._f; else if (ya[cl]) return mal('Repetida, igual que la fila ' + ya[cl]); else ya[cl] = x._f;
     var e = norm(x.estado || ''), baja = /^(de )?baja$/.test(e), s = norm(x.semana === undefined ? '' : x.semana), q = null, err = ''; if (e && !baja && e !== 'activa' && e !== 'activo') return mal('Estado debe ser Activa o De baja');
     if (R.cols) { q = {}; R.cols.forEach(function (k) { var n = leeMonto(x[k[0]]); if (n !== n) err = 'La cuota debe ser un número'; else if (n) q[k[1]] = n; }); } if (err) return mal(err);
     var d = [1, 2, 3, 4, 5, 6].filter(function (i) { return String(x[CDIAS[i - 1]] === undefined ? '' : x[CDIAS[i - 1]]).trim() !== ''; });
     R.fi.push({ f: x._f, p: p, x: x, baja: baja, s: s, d: d, q: q });
   });
+  /* Ningún código puede quedar en dos tiendas, contando las que no vienen en el archivo */
+  var fin = {}, qc = function (r) { return norm(r.x.codigo === undefined ? '' : r.x.codigo) || (r.p && r.p.cod ? norm(r.p.cod) : ''); };
+  tiendasCta().forEach(function (p) { if (p.cod && !R.fi.some(function (r) { return r.p === p; })) fin[norm(p.cod)] = p.name; });
+  R.fi = R.fi.filter(function (r) { var k = qc(r); if (k && fin[k]) { R.mal.push({ f: r.f, n: r.x.nombre, t: 'El código ' + (r.x.codigo || r.p.cod) + ' ya es de ' + fin[k] }); return false; } if (k) fin[k] = r.x.nombre; return true; });
   var h = mesK(Date.now()); R.desde = R.mes > h ? R.mes + '-01' : hoy(); return R;
 }
 /* Compara el Excel con lo que rige en la fecha elegida */
@@ -349,10 +353,11 @@ function listaCambios(R) {
     if (A && r.baja) { if (A.v) { o.baja = true; o.n = r.p.name; tp.push(['ma', 'De baja']); de.push('Deja de salir en la ruta'); L.l.push(o); } else L.ig++; return; }
     if (!A && r.baja) return mal('No existe, no se puede dar de baja');
     var nd = [String(x.nombre || '').trim(), String(x.direccion || '').trim(), distritoDe(x.distrito || ''), String(x.canal || '').trim()], dat = !A || nd[0] !== A.p.name || nd[1] !== A.p.addr || nd[2] !== A.p.distrito || norm(nd[3]) !== norm(A.p.cadena || '');
+    var ex = S.sin19 ? {} : extraExcel(x, r.p); if (ex.mal) return mal(ex.mal); if (ex.cod !== undefined || ex.geo) dat = true;
     var ase = !A || (x.asesor || x.vendedor || '') !== A.v, sOk = r.s === '1' ? 10 : r.s === '2' ? 20 : 0, dia = !A || r.d.join() !== A.dias.d.join() || (r.d.length > 0 && r.s !== norm(A.dias.s) && !(r.s === '' && A.dias.s === 'Todas'));
     if (dat || ase || dia) {
       if (r.d.length && r.s && !sOk && r.s !== 'todas') return mal('Semana debe ser Todas, 1 o 2');
-      var y = revisarTienda({ nombre: nd[0], direccion: nd[1], distrito: nd[2], canal: nd[3], vendedor: x.asesor || x.vendedor, dias: r.d.map(function (d) { return sOk + d; }) }, {}); if (y.mal) return mal(y.mal); o.t = y.t; if (!A && CLOUD) { r.nid = r.nid || uuid(); o.t.id = r.nid; o.t.nueva = true; } o.ase = ase; o.dia = dia || ase;
+      var y = revisarTienda({ nombre: nd[0], direccion: nd[1], distrito: nd[2], canal: nd[3], vendedor: x.asesor || x.vendedor, dias: r.d.map(function (d) { return sOk + d; }) }, {}); if (y.mal) return mal(y.mal); o.t = Object.assign(y.t, ex); if (!A && CLOUD) { r.nid = r.nid || uuid(); o.t.id = r.nid; o.t.nueva = true; } o.ase = ase; o.dia = dia || ase;
     }
     var hayQ = r.q && !(r.p && bloqueada(c, mes, r.p.id)), q1 = r.q ? sumaP(r.q) : 0, q0 = A ? sumaP(A.q) : 0, cam = r.q && JSON.stringify(orden(r.q)) !== JSON.stringify(orden(A ? A.q : {}));
     if (cam && !hayQ) return mal('Esa cuota la definió gerencia');
@@ -365,7 +370,7 @@ function listaCambios(R) {
         else { tp.push(['cu', 'Cuota']); de.push(q0 === q1 ? 'Cambia el reparto' : 'Antes ' + (q0 ? soles(q0) : 'sin cuota') + ', ahora ' + (q1 ? soles(q1) : 'sin cuota')); }
       }
       if (dia && !ase) { tp.push(['cu', 'Días']); de.push('Ahora ' + (r.d.map(function (d) { return DLET[d].toLowerCase(); }).join(', ') || 'sin días') + (sOk ? ', semana ' + sOk / 10 : '')); }
-      if (dat) { tp.push(['cu', 'Datos']); de.push(uniq([nd[0] !== A.p.name ? 'nombre' : '', nd[1] !== A.p.addr ? 'dirección' : '', nd[2] !== A.p.distrito ? 'distrito' : '', norm(nd[3]) !== norm(A.p.cadena || '') ? 'canal' : ''].filter(Boolean)).join(', ').replace(/^./, function (z) { return z.toUpperCase(); })); }
+      if (dat) { tp.push(['cu', 'Datos']); de.push(uniq([nd[0] !== A.p.name ? 'nombre' : '', nd[1] !== A.p.addr ? 'dirección' : '', nd[2] !== A.p.distrito ? 'distrito' : '', norm(nd[3]) !== norm(A.p.cadena || '') ? 'canal' : '', ex.cod !== undefined ? 'código' : '', ex.geo ? 'ubicación' : ''].filter(Boolean)).join(', ').replace(/^./, function (z) { return z.toUpperCase(); })); }
     }
     if (tp.length) L.l.push(o); else L.ig++;
   });
