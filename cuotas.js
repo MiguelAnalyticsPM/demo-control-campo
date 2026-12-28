@@ -313,7 +313,7 @@ function bajarTiendas() {
   var c = cliSel(), mes = ui.fsec === 'cuotas' ? cq().k : mesK(Date.now()), ref = mes < mesK(Date.now()) ? finMes(mes) : mes > mesK(Date.now()) ? mes + '-01' : hoy();
   var l = tiendasCta().map(function (p) { return filaActual(c, p, ref, mes); }).sort(function (a, b) { return (a.baja ? 1 : 0) - (b.baja ? 1 : 0) || a.v.localeCompare(b.v, 'es') || a.p.name.localeCompare(b.p.name, 'es'); }), ks = CUO.falta ? [] : colsCon(c, l.map(function (r) { return r.q; }));
   var ex = !S.sin19, cab = (ex ? ['Código'] : []).concat(['Nombre', 'Dirección', 'Distrito'], ex ? ['Latitud', 'Longitud'] : [], ['Canal', 'Asesor', 'Estado', 'Semana'], DLET.slice(1), ks.map(hojaCuota), ['Mes', 'Id (no tocar)']);
-  var m = [['Tiendas de ' + c + '. Cuotas de ' + mesNom(mes)], cab].concat(l.map(function (r) { return (ex ? [r.p.cod || ''] : []).concat([r.p.name, r.p.addr, r.p.distrito], ex ? latLng(geoDe(r.p)) : [], [r.p.cadena, r.v, r.baja ? 'De baja' : 'Activa', r.dias.s], [1, 2, 3, 4, 5, 6].map(function (d) { return r.dias.d.indexOf(d) >= 0 ? 'x' : ''; }), ks.map(function (k) { return r.q[k] || ''; }), [mes, String(r.p.id)]); }));
+  var m = [['Tiendas de ' + c + '. Cuotas de ' + mesNom(mes)], cab].concat(l.map(function (r) { return (ex ? [codT(r.p, c)] : []).concat([r.p.name, r.p.addr, r.p.distrito], ex ? latLng(geoDe(r.p)) : [], [r.p.cadena, r.v, r.baja ? 'De baja' : 'Activa', r.dias.s], [1, 2, 3, 4, 5, 6].map(function (d) { return r.dias.d.indexOf(d) >= 0 ? 'x' : ''; }), ks.map(function (k) { return r.q[k] || ''; }), [mes, String(r.p.id)]); }));
   var h = XLSX.utils.aoa_to_sheet(m), n = cab.length, R = XLSX.utils.encode_range({ s: { r: 1, c: 0 }, e: { r: m.length - 1, c: n - 3 } });
   h['!cols'] = cab.map(function (t, i) { return i > n - 3 ? { hidden: true, wch: 10 } : { wch: { 'Nombre': 28, 'Dirección': 38, 'Latitud': 13, 'Longitud': 13, 'Código': 12, 'Estado': 10, 'Semana': 10 }[t] || (DLET.indexOf(t) > 0 ? 5 : 20) }; }); h['!autofilter'] = { ref: R };
   if (ex) for (var g = 2; g < m.length; g++) [4, 5].forEach(function (j) { var z = h[XLSX.utils.encode_cell({ r: g, c: j })]; if (z && z.t === 'n') z.z = '0.000000'; });
@@ -325,16 +325,16 @@ function bajarTiendas() {
 /* Lee el Excel descargado. null si no es ese archivo (puede ser la plantilla inicial) */
 function leerCambios(wb) {
   var T = filasHoja(wb, 'Tiendas', 'direccion'); if (!T || !T.length || !('id (no tocar)' in T[0] || 'codigo (no tocar)' in T[0])) return null;
-  var c = cliSel(), porId = {}, porN = {}, porC = {}, ya = {}, R = { c: c, fi: [], mal: [], cols: null }, ms = T.map(function (x) { return String(x.mes || ''); }).filter(function (k) { return /^\d{4}-\d\d$/.test(k); }); R.mes = ms[0] || mesK(Date.now());
-  var emp = tiendasEmp(), J = firmas(emp), JF = [];
-  emp.concat(tiendasCta()).forEach(function (p) { porN[claveTienda(p.name, p.addr)] = p; if (p.cod) porC[norm(p.cod)] = p; }); tiendasCta().forEach(function (p) { porId[String(p.id)] = p; });
+  var c = cliSel(), porId = {}, porN = {}, ya = {}, R = { c: c, fi: [], mal: [], cols: null }, ms = T.map(function (x) { return String(x.mes || ''); }).filter(function (k) { return /^\d{4}-\d\d$/.test(k); }); R.mes = ms[0] || mesK(Date.now());
+  var emp = tiendasEmp(), J = firmas(emp), JF = [], porC = indiceCod(emp.concat(tiendasCta()));
+  emp.concat(tiendasCta()).forEach(function (p) { porN[claveTienda(p.name, p.addr)] = p; }); tiendasCta().forEach(function (p) { porId[String(p.id)] = p; });
   /* Columnas de cuota: por el nombre de la categoría o marca */
   var ks = cuoCols(c); Object.keys(CUO.m).forEach(function (k) { ks = colsCon(c, [ks.reduce(function (o, y) { o[y] = 1; return o; }, {})].concat(Object.keys(cuoDe(c, k)).map(function (id) { return partesT(c, k, id); }))); });
   Object.keys(T[0]).forEach(function (h) { if (!/^cuota\b/.test(h)) return; var k = ks.filter(function (y) { return norm(hojaCuota(y)) === h; })[0]; if (k) (R.cols = R.cols || []).push([h, k]); else R.mal.push({ f: '', n: h.replace(/^cuota /, '').replace(/ \(s\/\)$/, ''), t: 'No es una categoría o marca de esta cuenta. Esa columna no se lee' }); });
   T.forEach(function (x) {
     var mal = function (t) { R.mal.push({ f: x._f, n: x.nombre, t: t }); }, cod = String(x['id (no tocar)'] || x['codigo (no tocar)'] || ''), suyo = norm(x.codigo === undefined ? '' : x.codigo), cl = claveTienda(x.nombre || '', x.direccion || ''), p = porId[cod];
     /* Una fila copiada trae el código de otra: si cambió nombre y dirección, es una tienda nueva */
-    var cop = p && ya[p.id] && claveTienda(p.name, p.addr) !== cl; if (cop) p = null; if (!p && suyo && !cop && !(p = porC[suyo]) && !cod) return mal(SINCOD); if (!p) p = porN[cl] || null; if (p && otroEquipo(p)) return mal(OTROEQ);
+    var cop = p && ya[p.id] && claveTienda(p.name, p.addr) !== cl; if (cop) p = null; if (!p && suyo && !cop && !(p = porC(suyo)) && !cod) return mal(SINCOD); if (!p) p = porN[cl] || null; if (p && otroEquipo(p)) return mal(OTROEQ);
     if (p && ya[p.id]) return mal('Repetida, igual que la fila ' + ya[p.id]); if (p) ya[p.id] = x._f; else if (ya[cl]) return mal('Repetida, igual que la fila ' + ya[cl]); else ya[cl] = x._f;
     var e = norm(x.estado || ''), baja = /^(de )?baja$/.test(e), s = norm(x.semana === undefined ? '' : x.semana), q = null, err = ''; if (e && !baja && e !== 'activa' && e !== 'activo') return mal('Estado debe ser Activa o De baja');
     if (R.cols) { q = {}; R.cols.forEach(function (k) { var n = leeMonto(x[k[0]]); if (n !== n) err = 'La cuota debe ser un número'; else if (n) q[k[1]] = n; }); } if (err) return mal(err);
@@ -368,7 +368,7 @@ function listaCambios(R) {
     if (cam) o.q = r.q;
     if (!A) { tp.push(['ok', 'Nueva']); de.push(quiere + (q1 ? ', ' + soles(q1) : '')); }
     else {
-      if (so) { tp.push(['ok', 'Nueva']); de.push(quiere + (q1 ? ', ' + soles(q1) : '') + '. Es la ' + (r.p.cod || 'misma') + ' de ' + ctasDe(r.p).join(', ')); } else if (!A.v) { tp.push(['ok', 'Vuelve']); de.push(quiere); } else if (ase) { tp.push(['cu', 'Asesor']); de.push('Antes ' + A.v + ', ahora ' + quiere); }
+      if (so) { tp.push(['ok', 'Nueva']); de.push(quiere + (q1 ? ', ' + soles(q1) : '') + '. Es la ' + (codT(r.p) || 'misma') + ' de ' + ctasDe(r.p).join(', ')); } else if (!A.v) { tp.push(['ok', 'Vuelve']); de.push(quiere); } else if (ase) { tp.push(['cu', 'Asesor']); de.push('Antes ' + A.v + ', ahora ' + quiere); }
       if (cam) {
         if (base && JSON.stringify(orden(r.q)) === JSON.stringify(orden(partesT(c, base, r.p.id)))) { if (!tp.length && !dat && !dia) { o.n = r.p.name; L.cop.push(o); return; } }
         else if (!so) { tp.push(['cu', 'Cuota']); de.push(q0 === q1 ? 'Cambia el reparto' : 'Antes ' + (q0 ? soles(q0) : 'sin cuota') + ', ahora ' + (q1 ? soles(q1) : 'sin cuota')); }

@@ -119,6 +119,7 @@ var Nube = (function () {
       api.paso = 'dueno';
       var oo = await todas(function () { return sb.from('organizaciones').select('*').order('nombre'); }), cc = await todas(function () { return sb.from('cuentas').select('*').order('nombre'); });
       S.dueno = { orgs: oo.map(function (o) { return { id: o.id, nombre: o.nombre, cuentas: cc.filter(function (c) { return c.org_id === o.id; }).map(function (c) { return { id: c.id, n: c.nombre, hab: c.habilitada !== false, perm: Object.assign({ analitica: true, excel: true, fotos: true }, c.permisos || {}) }; }) }; }) };
+      S.dueno.orgs.forEach(function (o) { fijarLetras(o); });
       USERS.length = 0; USERS.push({ email: user.email, name: me.nombre, role: me.rol });
       S.user = user.email; api.modoOffline = false; return;
     }
@@ -174,12 +175,13 @@ var Nube = (function () {
     api.sincronizar();
   };
 
-  api.duenoSet = async function (c) {
+  api.duenoSet = async function (c, quieto) {
     var r = await sb.from('cuentas').update({ habilitada: !!c.hab, permisos: c.perm }).eq('id', c.id);
+    if (quieto) return;
     if (r.error) { toast(err(r.error)); await api.cargar({ id: me.id, email: USERS[0].email }); render(); } else toast('Guardado');
   };
-  api.duenoAdd = async function (o, nombre) {
-    var r = await sb.from('cuentas').insert({ id: uuid(), org_id: o.id, nombre: nombre, permisos: { analitica: true, excel: true, fotos: true, canales: [] } });
+  api.duenoAdd = async function (o, nombre, letras) {
+    var r = await sb.from('cuentas').insert({ id: uuid(), org_id: o.id, nombre: nombre, permisos: { analitica: true, excel: true, fotos: true, canales: [], letras: letras } });
     if (r.error) toast(err(r.error)); else { toast('Cuenta agregada'); await api.cargar({ id: me.id, email: USERS[0].email }); }
     render();
   };

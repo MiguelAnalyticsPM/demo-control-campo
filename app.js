@@ -152,7 +152,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '28-dic b74';
+var VERSION = '28-dic b75';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -1936,6 +1936,33 @@ function extraExcel(x, p) {
   return o;
 }
 /* El código lo pone el sistema al crear la tienda (SQL 20). Es de la tienda: vale igual en todas las cuentas */
+/* Tres letras de cada cuenta para el código de sus tiendas. l: [{ n: cuenta, p: letras que puso el dueño }]. Sin definir, salen del nombre */
+function letrasDe(l) {
+  var o = {}, us = {}; l.forEach(function (x) { if (x.p) { o[x.n] = x.p; us[x.p] = 1; } });
+  l.forEach(function (x) {
+    if (x.p) return;
+    var t = norm(x.n).replace(/^(cuenta|laboratorios?|grupo|empresa|compania|corporacion)\s+(?=\S)/, '').replace(/[^a-z]/g, '').toUpperCase() || 'CTA', c = [(t + 'XX').slice(0, 3)], i;
+    for (i = 3; i < t.length; i++) c.push(t.slice(0, 2) + t[i]); for (i = 0; i < 26; i++) c.push((t + 'X').slice(0, 2) + String.fromCharCode(65 + i)); for (i = 0; i < 676; i++) c.push(t[0] + String.fromCharCode(65 + Math.floor(i / 26), 65 + i % 26));
+    o[x.n] = c.filter(function (y) { return !us[y]; })[0]; us[o[x.n]] = 1;
+  });
+  return o;
+}
+function letrasCta() { return letrasDe(S.cfg.clientes.map(function (c) { return { n: c, p: cInfo(c).perm.letras }; })); }
+/* La base guarda solo el número de la tienda (T-00195), igual para todas las cuentas; delante van las letras de quien la mira: HAL000195 */
+/* Con todas las cuentas a la vista, el código de cada una */
+function codsT(p) { return cliSel() || !ctasDe(p).length ? codT(p) : ctasDe(p).map(function (c) { return codT(p, c); }).join(' · '); }
+function numCod(p) { var m = /^T-(\d+)$/.exec(p.cod || ''); return m ? Number(m[1]) : 0; }
+/* Tiendas por su código, para leer un Excel */
+function indiceCod(l) { var o = {}; l.forEach(function (p) { if (p.cod) o[norm(p.cod)] = o['# ' + numCod(p)] = p; }); return function (t) { var k = leerCod(t); return (k ? o['# ' + k] : o[norm(t)]) || null; }; }
+function codT(p, c) {
+  var k = numCod(p), cs = ctasDe(p); if (!k) return p.cod || ''; c = c || (cs.indexOf(cliSel()) >= 0 || !cs.length ? cliSel() : cs[0]); var l = letrasCta()[c];
+  return l ? l + ('00000' + k).slice(-Math.max(6, String(k).length)) : p.cod;
+}
+/* Número de un código escrito en un Excel. Solo valen las letras de una cuenta, para no confundirlo con un código propio del cliente */
+function leerCod(t) {
+  var m = /^([a-z]{3}|t-)0*([1-9]\d*)$/.exec(norm(t).replace(/\s+/g, '')), l = letrasCta(); if (!m) return 0;
+  return m[1] === 't-' || Object.keys(l).some(function (c) { return l[c].toLowerCase() === m[1]; }) ? Number(m[2]) : 0;
+}
 function codLocal(id) { return 'T-' + ('0000' + id).slice(-5); }
 var SINCOD = 'Ese código no existe. Déjalo vacío si la tienda es nueva';
 /* Todas las tiendas de la empresa, también las que el supervisor no ve porque son de otro equipo */
@@ -1969,7 +1996,7 @@ function mismaTienda(a, b) {
 function firmas(l) { return l.map(function (p) { return firmaT(p, geoDe(p)); }); }
 /* Las que más se parecen a t, de mayor a menor. J: firmas donde buscar */
 function parecidas(t, J) { var f = firmaT(t, t.geo); return J.map(function (y) { return { p: y.p, v: mismaTienda(f, y) }; }).filter(function (x) { return x.v; }).sort(function (a, b) { return b.v - a.v; }).map(function (x) { return x.p; }); }
-function parSub(p) { return [p.cod, p.addr, p.distrito, ctasDe(p).join(', ')].filter(Boolean).join(' · '); }
+function parSub(p) { return [codT(p), p.addr, p.distrito, ctasDe(p).join(', ')].filter(Boolean).join(' · '); }
 /* Filas del Excel por decidir. l: [{ n, addr, distrito, par, el }]. par es una tienda que ya existe o { fila, name } si es otra fila del mismo archivo */
 function parBox(l) {
   if (!l.length) return ''; var sin = l.filter(function (x) { return !x.el; }).length;
@@ -2008,14 +2035,14 @@ function leerPlantilla(wb) {
     if (mes !== '' && mes !== undefined && !(n > 0)) return mal('Equipo', x._f, x.nombre, 'La venta del mes debe ser un número');
     if (t) tipos[v.n] = t; R.vend.push({ n: v.n, t: t || '', mes: n > 0 ? Math.round(n) : 0 });
   });
-  var pto = {}, yaP = {}, porC = {}, emp = tiendasEmp(), J = firmas(emp), JF = [], CQ = ['cuota del mes (s/)', 'cuota (s/)', 'cuota del mes', 'cuota'];
-  emp.forEach(function (p) { pto[claveTienda(p.name, p.addr)] = p; if (p.cod) porC[norm(p.cod)] = p; });
+  var pto = {}, yaP = {}, emp = tiendasEmp(), porC = indiceCod(emp), J = firmas(emp), JF = [], CQ = ['cuota del mes (s/)', 'cuota (s/)', 'cuota del mes', 'cuota'];
+  emp.forEach(function (p) { pto[claveTienda(p.name, p.addr)] = p; });
   T.forEach(function (x) {
     var s = String(x.semana === undefined ? '' : x.semana).trim(), k = s === '1' ? 10 : s === '2' ? 20 : 0; x.dias = [1, 2, 3, 4, 5, 6].filter(function (d) { return String(x[norm(DLET[d])] || '').trim() !== ''; }).map(function (d) { return k + d; });
     if (s && !k && norm(s) !== 'todas') return mal('Tiendas', x._f, x.nombre, 'Semana debe ser Todas, 1 o 2');
     var r = revisarTienda(x, tipos); if (r.mal) return mal('Tiendas', x._f, x.nombre, r.mal);
     var c = claveTienda(r.t.name, r.t.addr); if (ya[c]) return mal('Tiendas', x._f, x.nombre, 'Repetida, igual que la fila ' + ya[c]);
-    var k1 = norm(x.codigo === undefined ? '' : x.codigo), p = k1 ? porC[k1] : pto[c]; if (k1 && !p) return mal('Tiendas', x._f, x.nombre, SINCOD);
+    var k1 = norm(x.codigo === undefined ? '' : x.codigo), p = k1 ? porC(k1) : pto[c]; if (k1 && !p) return mal('Tiendas', x._f, x.nombre, SINCOD);
     if (p && yaP[p.id]) return mal('Tiendas', x._f, x.nombre, 'Repetida, igual que la fila ' + yaP[p.id]); if (p && otroEquipo(p)) return mal('Tiendas', x._f, x.nombre, OTROEQ);
     var ex = extraExcel(x, p); if (ex.mal) return mal('Tiendas', x._f, x.nombre, ex.mal); Object.assign(r.t, ex);
     var q = leeMonto(CQ.map(function (k) { return x[k]; }).filter(function (v) { return v !== undefined; })[0]); if (q !== q) return mal('Tiendas', x._f, x.nombre, 'La cuota debe ser un número'); r.t.q = q; r.t.fila = x._f;
@@ -2125,7 +2152,7 @@ function parForm(x) {
   return !x.par ? '' : '<div class="parf"><h3>' + (x.par.length > 1 ? 'Se parece a tiendas que ya existen' : 'Se parece a una tienda que ya existe') + '</h3><div class="par">' + x.par.map(function (p) { return '<div><span><b>' + esc(p.name) + '</b><span class="note">' + esc(parSub(p)) + '</span></span>' + (otroEquipo(p) ? '<span class="note">' + OTROEQ + '.</span>' : '<button class="btn g" data-act="teigual" data-id="' + esc(p.id) + '"' + (x.b ? ' disabled' : '') + '>Es la misma</button>') + '</div>'; }).join('') + '</div></div>';
 }
 /* Abre la ficha para editar una tienda */
-function editarTienda(p) { var g = geoDe(p), v = duenoT(cliSel(), p.id, hoy()); return { id: p.id, cod: p.cod || '', ubic: ubicTxt(g), u0: ubicTxt(g), uc: !!g && !g.ok, nombre: p.name, direccion: p.addr, distrito: p.distrito, canal: p.cadena, vendedor: v, v0: v, dias: [], err: '' }; }
+function editarTienda(p) { var g = geoDe(p), v = duenoT(cliSel(), p.id, hoy()); return { id: p.id, cod: codT(p), ubic: ubicTxt(g), u0: ubicTxt(g), uc: !!g && !g.ok, nombre: p.name, direccion: p.addr, distrito: p.distrito, canal: p.cadena, vendedor: v, v0: v, dias: [], err: '' }; }
 /* Ubicación: se pega desde Google Maps o se marca en el mapa. Al ponerla aquí queda confirmada */
 function ubicBox(x) {
   return '<div class="teu"><label for="teu">Ubicación</label><div><input id="teu" class="txt" autocomplete="off" placeholder="Pega las coordenadas de Google Maps" value="' + esc(x.ubic) + '"><span id="teue">' + ubicEst(x) + '</span></div>' + (window.L ? '<div class="tmap" id="tmap"></div><span class="note">Toca el mapa o mueve el punto para ajustarla.</span>' : '') + '</div>';
@@ -2176,7 +2203,7 @@ function guardarTienda(igual0, otra) {
   if (!x.id && !igual0 && !otra) { var pa = parecidas(r.t, firmas(tiendasEmp())).slice(0, 3); if (pa.length) { x.par = pa; render(); return; } }
   if (igual0) r.t = { id: igual0.id, name: igual0.name, addr: igual0.addr, distrito: igual0.distrito, cadena: igual0.cadena, v: r.t.v, dias: r.t.dias, solo: true };
   if (igual || baja) { r.t.v = null; r.t.dias = null; } r.t.baja = baja; if (x.id) r.t.id = x.id; x.b = true; render();
-  ponerTiendas([r.t]).then(function () { var p = pdvById(r.t.id); ui.te = null; save(); render(); toast(baja ? 'Tienda de baja' : 'Tienda guardada' + (!x.id && p.cod ? ' con el código ' + p.cod : '')); }, function (e) { x.b = false; x.err = (e && e.message) || 'No se pudo guardar'; render(); });
+  ponerTiendas([r.t]).then(function () { var p = pdvById(r.t.id); ui.te = null; save(); render(); toast(baja ? 'Tienda de baja' : 'Tienda guardada' + (!x.id && codT(p) ? ' con el código ' + codT(p) : '')); }, function (e) { x.b = false; x.err = (e && e.message) || 'No se pudo guardar'; render(); });
 }
 /* ---------- Tiendas y canales ---------- */
 if (!CLOUD) { TODOS.forEach(function (p) { p.cod = codLocal(p.id); }); aplicarCanales(); }
@@ -2207,13 +2234,13 @@ function canalesBox() {
   if (cliSel() && ui.chg) return cambiosBox(); if (cliSel() && ui.imp) return revisionBox(); if (cliSel() && ui.te) return tiendaBox();
   var FL = [['c', 'Sin canal', pend]].concat(S.sin19 ? [] : [['s', 'Sin ubicación', ts.filter(function (p) { return !geoDe(p); })], ['p', 'Ubicación por confirmar', ts.filter(function (p) { var g = geoDe(p); return g && !g.ok; })]]), F = FL.filter(function (f) { return f[0] === ui.canf && f[2].length; })[0]; if (!F) ui.canf = '';
   var du = duenosHoy(), vs = vendsF().map(function (v) { return v.n; }).sort(function (a, b) { return a.localeCompare(b, 'es'); }), solas = ts.some(function (p) { return !du[p.id]; }); if (ui.canv && (ui.canv === '*' ? !solas : vs.indexOf(ui.canv) < 0)) ui.canv = '';
-  var l = (F ? F[2] : ts).filter(function (p) { return (!ui.canv || (ui.canv === '*' ? !du[p.id] : (du[p.id] || []).indexOf(ui.canv) >= 0)) && (!q || norm((p.cod || '') + ' ' + p.name + ' ' + p.distrito + ' ' + p.cadena).indexOf(q) >= 0); }), mx = ui.canm || 30;
+  var l = (F ? F[2] : ts).filter(function (p) { return (!ui.canv || (ui.canv === '*' ? !du[p.id] : (du[p.id] || []).indexOf(ui.canv) >= 0)) && (!q || norm(codsT(p) + ' ' + p.name + ' ' + p.distrito + ' ' + p.cadena).indexOf(q) >= 0); }), mx = ui.canm || 30;
   return (cliSel() ? '<div class="tab3"><label class="btn"><input type="file" id="xlsf" accept=".xlsx,.xls" hidden>Cargar Excel</label><button class="btn g" data-act="tenue">Nueva tienda</button>' + (ts.length ? '<button class="btn g" data-act="bajart">Descargar mis tiendas</button>' : '') + '<a class="out" href="rutacheck-carga-inicial.xlsx" download>Descargar plantilla</a></div>' : '<p class="note">Para agregar tiendas, elige una cuenta arriba.</p>') +
     '<h3>Canales habilitados</h3>' + (cs.length ? '<div class="cns">' + cs.map(function (c) { return '<span>' + esc(c) + '<small>' + ts.filter(function (p) { return p.cadena === c; }).length + '</small></span>'; }).join('') + '</div>' : '') + '<p class="note cnn">' + (cs.length ? 'Para sumar un canal' : 'Todavía no tienes canales. Para habilitarlos') + ', contacta a Rutacheck.</p>' +
     '<h3>Tus tiendas</h3><div class="cnb"><input id="canq" class="txt" placeholder="Buscar por nombre o código" aria-label="Buscar tienda" value="' + esc(ui.canq || '') + '" autocomplete="off">' + (vs.length > 1 || solas ? '<select id="canv" class="txt" aria-label="Asesor"><option value="">Todos los asesores</option>' + (solas ? '<option value="*"' + (ui.canv === '*' ? ' selected' : '') + '>Sin asesor</option>' : '') + vs.map(function (n) { return '<option' + (n === ui.canv ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' : '') + FL.map(function (f) { return f[2].length ? '<button class="cnf' + (f === F ? ' on' : '') + '" data-act="canf" data-v="' + f[0] + '" aria-pressed="' + (f === F) + '">' + f[1] + ': ' + f[2].length + '</button>' : ''; }).join('') + '</div>' + (l.length ? '<div class="cnth"><span>Tienda</span><span></span><span>Asesor</span><span>Canal</span></div>' : '') +
     (l.slice(0, mx).map(function (p) {
       var esta = cs.indexOf(p.cadena) >= 0, d = du[p.id] || [];
-      return '<div class="cnt"><b>' + (cliSel() ? '<button class="lnk" data-act="teed" data-id="' + esc(p.id) + '" aria-label="Editar ' + esc(p.name) + '">' + esc(p.name) + '</button>' : esc(p.name)) + '</b><span class="note">' + esc([p.cod, p.distrito].filter(Boolean).join(' · ')) + (S.sin19 ? '' : !geoDe(p) ? ' · <b class="tx ma">Sin ubicación</b>' : geoDe(p).ok ? '' : ' · <b class="tx wa">Por confirmar</b>') + (deBaja(p.id, hoy()) ? ' · <b class="tx ma">De baja</b>' : '') + '</span>' + (cliSel() ? '<select data-ase="' + esc(p.id) + '" aria-label="Asesor de ' + esc(p.name) + '"' + (d.length ? '' : ' class="no"') + (ui.asb ? ' disabled' : '') + '>' + (d.length ? '' : '<option value="">Sin asesor</option>') + vs.map(function (n) { return '<option' + (n === d[0] ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' : '<span class="cna">' + esc(d.join(', ') || 'Sin asesor') + '</span>') + '<select data-canal="' + esc(p.id) + '" aria-label="Canal de ' + esc(p.name) + '"' + (sinCanal(p) ? ' class="no"' : '') + '><option value="">' + (p.cadena ? 'Sin canal' : 'Elegir canal') + '</option>' + (p.cadena && !esta ? '<option value="' + esc(p.cadena) + '" selected disabled>' + esc(p.cadena) + ' (no habilitado)</option>' : '') + cs.map(function (c) { return '<option' + (c === p.cadena ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>';
+      return '<div class="cnt"><b>' + (cliSel() ? '<button class="lnk" data-act="teed" data-id="' + esc(p.id) + '" aria-label="Editar ' + esc(p.name) + '">' + esc(p.name) + '</button>' : esc(p.name)) + '</b><span class="note">' + esc([codsT(p), p.distrito].filter(Boolean).join(' · ')) + (S.sin19 ? '' : !geoDe(p) ? ' · <b class="tx ma">Sin ubicación</b>' : geoDe(p).ok ? '' : ' · <b class="tx wa">Por confirmar</b>') + (deBaja(p.id, hoy()) ? ' · <b class="tx ma">De baja</b>' : '') + '</span>' + (cliSel() ? '<select data-ase="' + esc(p.id) + '" aria-label="Asesor de ' + esc(p.name) + '"' + (d.length ? '' : ' class="no"') + (ui.asb ? ' disabled' : '') + '>' + (d.length ? '' : '<option value="">Sin asesor</option>') + vs.map(function (n) { return '<option' + (n === d[0] ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' : '<span class="cna">' + esc(d.join(', ') || 'Sin asesor') + '</span>') + '<select data-canal="' + esc(p.id) + '" aria-label="Canal de ' + esc(p.name) + '"' + (sinCanal(p) ? ' class="no"' : '') + '><option value="">' + (p.cadena ? 'Sin canal' : 'Elegir canal') + '</option>' + (p.cadena && !esta ? '<option value="' + esc(p.cadena) + '" selected disabled>' + esc(p.cadena) + ' (no habilitado)</option>' : '') + cs.map(function (c) { return '<option' + (c === p.cadena ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>';
     }).join('') || '<p class="note">No hay tiendas con esos filtros.</p>') +
     (l.length > mx ? '<button class="out" style="margin-top:14px" data-act="canm">Ver más (' + (l.length - mx) + ')</button>' : '');
 }
@@ -2337,12 +2364,29 @@ function canalesDueno(c, oi) {
   return '<div class="dcn"><span class="note">Canales contratados: ' + (CLOUD && !c.perm.canales ? 'sin definir' : on.length) + '</span><div class="cns">' + uniq(CANALES0.concat(on)).map(function (x) { var si = on.indexOf(x) >= 0; return '<button data-act="dcan"' + at + ' data-v="' + esc(x) + '" aria-pressed="' + si + '"' + (si ? ' class="on"' : '') + '>' + (si ? '✓ ' : '') + esc(x) + '</button>'; }).join('') + (ab ? '' : '<button class="mas" data-act="dcanmas"' + at + '>+ Otro canal</button>') + '</div>' +
     (ab ? '<div class="cned"><input id="cann" class="txt" maxlength="40" placeholder="Nombre del canal" aria-label="Nombre del canal"><button class="btn" data-act="dcanok"' + at + '>Agregar</button><button class="out" data-act="dcanmas">Cancelar</button></div>' : '') + '</div>';
 }
+function guardarCuenta(cc, quieto) {
+  if (CLOUD) { Nube.duenoSet(cc, quieto); return; }
+  S.cfg.cuentas = S.cfg.cuentas || {}; S.cfg.cuentas[cc.n] = Object.assign({}, S.cfg.cuentas[cc.n], { hab: cc.hab, perm: cc.perm }); save();
+}
+/* Guarda las letras que salieron del nombre: así no cambian si se agrega otra cuenta, y quien ve solo una cuenta lee el mismo código */
+function fijarLetras(o, menos) {
+  var le = letrasDe(o.cuentas.map(function (c) { return { n: c.n, p: c.perm.letras }; }));
+  o.cuentas.forEach(function (c) { if (c === menos || c.perm.letras) return; c.perm.letras = le[c.n]; guardarCuenta(c, true); });
+}
+function ponerLetras(e) {
+  var o = duenoOrgs()[+e.dataset.dle], cc = o.cuentas.filter(function (c) { return String(c.id) === e.dataset.id; })[0], t = norm(e.value).toUpperCase(), le = letrasDe(o.cuentas.map(function (c) { return { n: c.n, p: c.perm.letras }; }));
+  var ot = o.cuentas.filter(function (c) { return c !== cc && le[c.n] === t; })[0];
+  if (!/^[A-Z]{3}$/.test(t) || ot) { render(); toast(ot ? t + ' ya es de ' + ot.n : 'Escribe tres letras, sin números'); return; }
+  if (t === le[cc.n] && cc.perm.letras) { render(); return; }
+  fijarLetras(o, cc); cc.perm.letras = t; guardarCuenta(cc); render(); if (!CLOUD) toast('Sus códigos ahora empiezan con ' + t);
+}
 function duenoView(u) {
   var PL = [['analitica', 'Analítica']];
   var orgs = duenoOrgs().map(function (o, oi) {
-    return '<div class="box"><span class="lbl">Empresa cliente</span><h3 style="font-size:18px;margin:2px 0">' + esc(o.nombre) + '</h3><span class="note" style="display:block;margin-bottom:6px">Cuentas que lleva (cada cuenta es una marca o laboratorio que atiende)</span>' + (o.cuentas.map(function (c) {
+    var le = letrasDe(o.cuentas.map(function (c) { return { n: c.n, p: c.perm.letras }; }));
+    return '<div class="box"><span class="lbl">Empresa cliente</span><h3 style="font-size:18px;margin:2px 0">' + esc(o.nombre) + '</h3><span class="note" style="display:block;margin-bottom:6px">Cuentas que lleva (cada cuenta es una marca o laboratorio que atiende)</span>' + (o.cuentas.map(function (c, ci) {
       return '<div class="item"><div class="row"><b>' + esc(c.n) + '</b><button class="out" data-act="dhab" data-o="' + oi + '" data-id="' + esc(c.id) + '">' + (c.hab ? 'Habilitada ✓ · Pausar' : 'Pausada · Habilitar') + '</button></div>' +
-        '<div class="note" style="margin-top:6px">' + PL.map(function (p) { return '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:14px"><input type="checkbox" data-act="dperm" data-o="' + oi + '" data-id="' + esc(c.id) + '" data-k="' + p[0] + '"' + (c.perm[p[0]] ? ' checked' : '') + '> ' + p[1] + '</label>'; }).join('') + '</div>' + canalesDueno(c, oi) + '</div>';
+        '<div class="note" style="margin-top:6px">' + PL.map(function (p) { return '<label style="display:inline-flex;gap:6px;align-items:center;margin-right:14px"><input type="checkbox" data-act="dperm" data-o="' + oi + '" data-id="' + esc(c.id) + '" data-k="' + p[0] + '"' + (c.perm[p[0]] ? ' checked' : '') + '> ' + p[1] + '</label>'; }).join('') + '</div><div class="dle"><label for="dl_' + oi + '_' + ci + '">Letras del código de sus tiendas</label><input id="dl_' + oi + '_' + ci + '" class="txt" data-dle="' + oi + '" data-id="' + esc(c.id) + '" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" value="' + le[c.n] + '"><span class="note">Ejemplo: ' + le[c.n] + '000195</span></div>' + canalesDueno(c, oi) + '</div>';
     }).join('') || '<span class="note">Sin cuentas.</span>') +
       '<div class="q-row"><input id="dnc_' + oi + '" class="txt" style="width:62%" placeholder="Nueva cuenta"><button class="btn g" style="width:auto;padding:0 14px" data-act="dadd" data-o="' + oi + '">Agregar</button></div></div>';
   }).join('');
@@ -2534,8 +2578,10 @@ document.addEventListener('click', function (e) {
       var dn = document.getElementById('dnc_' + b.dataset.o), nm2 = dn ? dn.value.trim() : '';
       if (!nm2) { toast('Escribe el nombre de la cuenta'); return; }
       if (oo.cuentas.some(function (c) { return c.n === nm2; })) { toast('Ya existe'); return; }
-      if (CLOUD) { Nube.duenoAdd(oo, nm2); return; }
-      S.cfg.clientes.push(nm2); OBJ0.forEach(function (n) { S.cfg.objetivos.push({ n: n, cliente: nm2, excepto: [] }); }); S.cfg.cuentas = S.cfg.cuentas || {}; S.cfg.cuentas[nm2] = { perm: { analitica: true, canales: [] } }; save(); toast('Cuenta agregada');
+      /* Las letras quedan fijas desde que se crea la cuenta */
+      var nle = letrasDe(oo.cuentas.map(function (c) { return { n: c.n, p: c.perm.letras }; }).concat([{ n: nm2 }]))[nm2];
+      if (CLOUD) { Nube.duenoAdd(oo, nm2, nle); return; }
+      S.cfg.clientes.push(nm2); OBJ0.forEach(function (n) { S.cfg.objetivos.push({ n: n, cliente: nm2, excepto: [] }); }); S.cfg.cuentas = S.cfg.cuentas || {}; S.cfg.cuentas[nm2] = { perm: { analitica: true, canales: [], letras: nle } }; save(); toast('Cuenta agregada');
     } else {
       var cc = oo.cuentas.filter(function (c) { return String(c.id) === b.dataset.id; })[0]; if (!cc) return;
       if (a === 'dcan' || a === 'dcanok') {
@@ -2546,8 +2592,7 @@ document.addEventListener('click', function (e) {
         cc.perm.canales = lc.indexOf(nc) >= 0 ? lc.filter(function (x) { return x !== nc; }) : lc.concat(nc); ui.dcan = '';
       }
       else if (a === 'dhab') cc.hab = !cc.hab; else cc.perm[b.dataset.k] = !!b.checked;
-      if (CLOUD) Nube.duenoSet(cc);
-      else { S.cfg.cuentas = S.cfg.cuentas || {}; S.cfg.cuentas[cc.n] = Object.assign({}, S.cfg.cuentas[cc.n], { hab: cc.hab, perm: cc.perm }); save(); }
+      guardarCuenta(cc);
     }
   }
   else if (a === 'ventasave') {
@@ -2602,6 +2647,7 @@ document.addEventListener('change', function (e) {
   }
   if (e.target.dataset && e.target.dataset.canal) { ponerCanal(TODOS.filter(function (p) { return String(p.id) === e.target.dataset.canal; })[0], e.target.value); return; }
   if (e.target.dataset && e.target.dataset.ase) { ponerAsesor(pdvById(pid(e.target.dataset.ase)), e.target.value); return; }
+  if (e.target.dataset && e.target.dataset.dle) { ponerLetras(e.target); return; }
   if (e.target.id === 'canv') { ui.canv = e.target.value; ui.canm = 0; render(); return; }
   if (e.target.id === 'xlsf') { elegirExcel(e.target.files[0]); e.target.value = ''; return; }
   if (e.target.dataset && e.target.dataset.impm) { ui.imp.mes = e.target.value; render(); return; }
@@ -2752,7 +2798,7 @@ function hojasDatos(x, P, l, vs) {
     h.push(['Avance por asesor', A], ['Avance por canal', C]);
   }
   if (on.tie) {
-    var t = [], mk = mesK(Date.now()); (cliSel() ? [cliSel()] : habilitadas()).forEach(function (c) { TODOS.filter(function (p) { return ctasDe(p).indexOf(c) >= 0 && (!x.can || p.cadena === x.can); }).forEach(function (p) { var v = duenoT(c, p.id, hoy()), g = geoDe(p), z = latLng(g); if (x.ase && v !== x.ase) return; t.push({ 'Código': p.cod || '', 'Punto de venta': p.name, 'Dirección': p.addr, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Latitud': z[0], 'Longitud': z[1], 'Ubicación': !g ? 'Falta' : g.ok ? 'Confirmada' : 'Por confirmar', 'Canal': p.cadena || '', 'Cuenta': c, 'Asesor': v, 'Estado': !v && tuvoDueno(c, p.id) ? 'De baja' : 'Activa', 'Cuota del mes (S/)': cuotaTienda(c, mk, p.id) || '' }); }); });
+    var t = [], mk = mesK(Date.now()); (cliSel() ? [cliSel()] : habilitadas()).forEach(function (c) { TODOS.filter(function (p) { return ctasDe(p).indexOf(c) >= 0 && (!x.can || p.cadena === x.can); }).forEach(function (p) { var v = duenoT(c, p.id, hoy()), g = geoDe(p), z = latLng(g); if (x.ase && v !== x.ase) return; t.push({ 'Código': codT(p, c), 'Punto de venta': p.name, 'Dirección': p.addr, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Latitud': z[0], 'Longitud': z[1], 'Ubicación': !g ? 'Falta' : g.ok ? 'Confirmada' : 'Por confirmar', 'Canal': p.cadena || '', 'Cuenta': c, 'Asesor': v, 'Estado': !v && tuvoDueno(c, p.id) ? 'De baja' : 'Activa', 'Cuota del mes (S/)': cuotaTienda(c, mk, p.id) || '' }); }); });
     h.push(['Tiendas', t]);
   }
   return h;
@@ -2796,11 +2842,11 @@ function descargarFotos(vs, nombre, tipos, preg) {
 /* ---------- Exportar a Excel ---------- */
 function filaVisita(v) {
   var p = pdvById(v.pdv), ok = atendida(v);
-  return { 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Hora': hhmm(v.ts), 'Código': p.cod || '', 'Punto de venta': p.name, 'Dirección': p.addr, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Asesor': v.vend, 'Estado': ok ? 'Atendida' : 'No visitado', 'Motivo de no visita': ok ? '' : v.motivo, 'Venta': ok ? v.venta : '', 'Monto vendido (S/)': ok && v.monto ? Number(v.monto) : '', 'Venta por categoría o marca': ok ? (function (q) { return Object.keys(q).filter(function (k) { return k !== 't' && k !== 'x'; }).map(function (k) { return nomCol(k) + ': ' + q[k]; }).join('; '); })(ventaPartes(v, cliV(v.vend))) : '', 'Unidades vendidas': ok && v.unidades ? Number(v.unidades) : '', 'Motivos de no venta': ok ? v.nv.concat(v.otro ? ['Otro: ' + v.otro] : []).join('; ') : '', 'Minutos en tienda': ok ? v.dur : '', 'Distancia al punto (m)': v.gps ? v.dist : '', 'Check-in': v.gps ? (v.fuera ? 'Fuera de rango' : 'En rango') : (v.simulado ? 'Simulado' : ''), 'Ubicación (lat, lng)': v.gps ? v.gps.lat.toFixed(6) + ', ' + v.gps.lng.toFixed(6) : '', 'Fotos': v.nf !== undefined ? v.nf : (v.fotos || []).length, 'Datos adicionales': xsTxt(v).join('; '), 'Comentario': ok ? (v.comentario || '') : '' };
+  return { 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Hora': hhmm(v.ts), 'Código': codT(p, cliV(v.vend)), 'Punto de venta': p.name, 'Dirección': p.addr, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Asesor': v.vend, 'Estado': ok ? 'Atendida' : 'No visitado', 'Motivo de no visita': ok ? '' : v.motivo, 'Venta': ok ? v.venta : '', 'Monto vendido (S/)': ok && v.monto ? Number(v.monto) : '', 'Venta por categoría o marca': ok ? (function (q) { return Object.keys(q).filter(function (k) { return k !== 't' && k !== 'x'; }).map(function (k) { return nomCol(k) + ': ' + q[k]; }).join('; '); })(ventaPartes(v, cliV(v.vend))) : '', 'Unidades vendidas': ok && v.unidades ? Number(v.unidades) : '', 'Motivos de no venta': ok ? v.nv.concat(v.otro ? ['Otro: ' + v.otro] : []).join('; ') : '', 'Minutos en tienda': ok ? v.dur : '', 'Distancia al punto (m)': v.gps ? v.dist : '', 'Check-in': v.gps ? (v.fuera ? 'Fuera de rango' : 'En rango') : (v.simulado ? 'Simulado' : ''), 'Ubicación (lat, lng)': v.gps ? v.gps.lat.toFixed(6) + ', ' + v.gps.lng.toFixed(6) : '', 'Fotos': v.nf !== undefined ? v.nf : (v.fotos || []).length, 'Datos adicionales': xsTxt(v).join('; '), 'Comentario': ok ? (v.comentario || '') : '' };
 }
 function filaMarca(v, k) {
   var p = pdvById(v.pdv), m = v.marcas[k];
-  return { 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Cuenta': cliDe(k), 'Código': p.cod || '', 'Punto de venta': p.name, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Asesor': v.vend, 'Marca': k, 'Exhibición correcta': m.expo, 'Quiebre de stock': m.quiebre, 'Disponibilidad': dispDe(m), 'Precio (S/)': m.precio ? Number(m.precio) : '', 'Precio sugerido (S/)': sugerido(medirDe(cliV(v.vend), p.cadena), k) || '', 'Precio contra el sugerido': precioEs(difPrecio(medirDe(cliV(v.vend), p.cadena), k, m.precio)), 'Qué se hizo con el precio': m.pa ? PACV[m.pa] : '', 'Frentes propios': m.ft ? m.f : '', 'Frentes totales': m.ft || '', 'Participación en góndola (%)': m.ft ? pct(m.f, m.ft) : '', 'Total de frentes contado el': m.ft ? fechaCorta(m.fp || dkey(v.ts)) : '', 'Planograma': m.plano || '', 'Promoción': m.promo || '', 'Espacio acordado': m.esp || '', 'Material': m.mat || '', 'Datos adicionales': Object.keys(m.extra || {}).map(function (n) { return kn(n) + ': ' + (esFoto(m.extra[n]) ? '(foto)' : m.extra[n]); }).join('; ') };
+  return { 'Fecha': new Date(v.ts).toLocaleDateString('es-PE'), 'Cuenta': cliDe(k), 'Código': codT(p, cliDe(k)), 'Punto de venta': p.name, 'Distrito': p.distrito, 'Zona': zonaTxt(p.zona), 'Cadena o canal': p.cadena, 'Asesor': v.vend, 'Marca': k, 'Exhibición correcta': m.expo, 'Quiebre de stock': m.quiebre, 'Disponibilidad': dispDe(m), 'Precio (S/)': m.precio ? Number(m.precio) : '', 'Precio sugerido (S/)': sugerido(medirDe(cliV(v.vend), p.cadena), k) || '', 'Precio contra el sugerido': precioEs(difPrecio(medirDe(cliV(v.vend), p.cadena), k, m.precio)), 'Qué se hizo con el precio': m.pa ? PACV[m.pa] : '', 'Frentes propios': m.ft ? m.f : '', 'Frentes totales': m.ft || '', 'Participación en góndola (%)': m.ft ? pct(m.f, m.ft) : '', 'Total de frentes contado el': m.ft ? fechaCorta(m.fp || dkey(v.ts)) : '', 'Planograma': m.plano || '', 'Promoción': m.promo || '', 'Espacio acordado': m.esp || '', 'Material': m.mat || '', 'Datos adicionales': Object.keys(m.extra || {}).map(function (n) { return kn(n) + ': ' + (esFoto(m.extra[n]) ? '(foto)' : m.extra[n]); }).join('; ') };
 }
 var DL = { mode: null, api: null };
 function exportar() {
