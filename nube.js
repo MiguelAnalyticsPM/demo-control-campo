@@ -161,7 +161,7 @@ var Nube = (function () {
     ruta.slice().sort(function (a, b) { return a.orden - b.orden; }).forEach(function (r) { var n = PN[r.vendedor_id]; if (!n) return; (RP.c[n] = RP.c[n] || []).push(r.punto_id); if (r.desde || r.hasta) RP.f[n + '|' + r.punto_id] = { a: r.desde || '', b: r.hasta || '' }; if (r.vendedor_id === me.id) RP.h[r.punto_id] = r.hora || ''; });
     VENDS.forEach(function (v) { RP.c[v.n] = RP.c[v.n] || []; });
     /* El supervisor trabaja con las tiendas de su equipo */
-    if (me.rol === 'supervisor') { var mias = {}; VENDS.forEach(function (v) { RP.c[v.n].forEach(function (id) { mias[id] = 1; }); }); var qd = TODOS.filter(function (p) { return mias[p.id]; }); S.codF = TODOS.filter(function (p) { return !mias[p.id] && p.cod; }).map(function (p) { return { id: p.id, cod: p.cod, name: p.name }; }); TODOS.length = 0; qd.forEach(function (p) { TODOS.push(p); }); }
+    if (me.rol === 'supervisor') { var mias = {}; VENDS.forEach(function (v) { RP.c[v.n].forEach(function (id) { mias[id] = 1; }); }); var qd = TODOS.filter(function (p) { return mias[p.id]; }); S.codF = TODOS.filter(function (p) { return !mias[p.id]; }); TODOS.length = 0; qd.forEach(function (p) { TODOS.push(p); }); }
     ponerDuenos();
     api.paso = 'rutas'; await api.leerPlan(); await api.leerCuotas();
     S.cola = (S.cola || []).filter(function (v) { return v.vid === me.id; });
@@ -236,13 +236,13 @@ var Nube = (function () {
   api.tiendasSet = async function (l, quitar) {
     var fila = function (t) {
       var f = { nombre: t.name, direccion: t.addr, distrito: t.distrito, zona: t.zona || null, cadena: t.cadena }; if (S.sin19) return f;
-      /* Una tienda nueva va siempre completa: al subir varias juntas, todas deben llevar las mismas columnas */
-      if (t.nueva || t.cod !== undefined) f.codigo = t.cod || null;
+      /* Una tienda nueva va siempre completa: al subir varias juntas, todas deben llevar las mismas columnas. El código lo pone la base */
       if (t.nueva || t.geo !== undefined) { f.lat = t.geo ? t.geo.lat : null; f.lng = t.geo ? t.geo.lng : null; f.ubic_ok = !!t.geo; }
       return f;
     }, ver = function (r) { if (r.error) throw new Error(err(r.error)); return r; };
-    var nue = l.filter(function (t) { return t.nueva; }), act = l.filter(function (t) { return !t.nueva; }), con = l.filter(function (t) { return t.v; }), i;
+    var nue = l.filter(function (t) { return t.nueva; }), act = l.filter(function (t) { return !t.nueva && !t.solo; }), con = l.filter(function (t) { return t.v; }), i;
     for (i = 0; i < nue.length; i += 200) ver(await sb.from('puntos').upsert(nue.slice(i, i + 200).map(function (t) { return Object.assign({ id: t.id, org_id: org }, fila(t)); }), { onConflict: 'id' }));
+    if (!S.sin19) for (i = 0; i < nue.length; i += 100) { var cs = ver(await sb.from('puntos').select('id, codigo').in('id', nue.slice(i, i + 100).map(function (t) { return t.id; }))).data || []; cs.forEach(function (p) { nue.filter(function (t) { return t.id === p.id; })[0].cod = p.codigo || ''; }); }
     for (i = 0; i < act.length; i += 10) (await Promise.all(act.slice(i, i + 10).map(function (t) { return sb.from('puntos').update(fila(t)).eq('id', t.id); }))).forEach(ver);
     for (i = 0; i < con.length; i += 200) ver(await sb.from('ruta_puntos').upsert(con.slice(i, i + 200).map(function (t, j) { return Object.assign({ org_id: org, vendedor_id: idVend(t.v), punto_id: t.id, orden: i + j + 1 }, CUO.falta ? {} : { desde: t.f.a, hasta: null }); }), { onConflict: 'vendedor_id,punto_id' }));
     for (i = 0; i < quitar.length; i += 10) (await Promise.all(quitar.slice(i, i + 10).map(function (q) { var t = sb.from('ruta_puntos'); return (CUO.falta ? t.delete() : t.update({ hasta: q[2] })).eq('vendedor_id', idVend(q[0])).eq('punto_id', q[1]); }))).forEach(ver);

@@ -148,7 +148,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '28-dic b66';
+var VERSION = '28-dic b67';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -1629,6 +1629,7 @@ function metasCtaBox(c) {
   var arriba = MORD.map(function (k) {
     var x = METAS.filter(function (y) { return y[0] === k; })[0], id = 'mo_' + i + '_' + k, mes = k === 'mes', plata = mes || k === 'monto', sub = !mes ? MEXP[k] : usa ? '<button class="lnk" data-fsec="cuotas">Suma de las cuotas por tienda</button>' : 'Lo que debe vender todo el equipo';
     return '<div class="mdr"><label for="' + id + '"><b>' + (k === 'monto' ? 'Venta del día' : x[1]) + '</b><span class="note">' + sub + '</span></label>' + (mes && usa ? '<b class="mtk mtv">' + soles(cuotaCta(c, km)) + '</b>' : cajaMeta('mt_' + i + '_' + k, m[k], plata ? 'S/' : '', plata ? '' : '%', '', x[1] + ' de todo el equipo', mes ? ' data-cuota="' + i + '"' : plata ? '' : ' max="100"')) + '<input class="tg" type="checkbox" id="' + id + '" aria-label="Mostrar ' + x[1] + '"' + (metaOn(c, k) ? ' checked' : '') + '></div>' +
+      (mes && usa && vs.length ? '<div class="mds mdv1">' + vs.map(function (v) { return '<label><span>' + esc(v.n) + '</span><b class="mtk">' + soles(cuotaVend(v.n, km)) + '</b></label>'; }).join('') + '</div>' : '') +
       (mes && !usa && vs.length ? '<div class="mds mdv1">' + vs.map(function (v, j) { return '<label><span>' + esc(v.n) + '</span>' + cajaMeta('mv_' + i + '_' + j + '_mes', de(v).mes, 'S/', '', '', 'Venta del mes de ' + v.n, ' data-cuota="' + i + '"') + '</label>'; }).join('') + '<div class="mtsu" id="mts_' + i + '">' + sumaCuotas(m.mes, vs.map(function (v) { return de(v).mes; })) + '</div>' + (vs.length > 1 ? '<button class="lnk" data-act="mrep" data-c="' + esc(c) + '">Repartir en partes iguales</button>' : '') + '</div>' : '');
   }).join('');
   var vend = function (v) {
@@ -1773,7 +1774,7 @@ function distritoDe(t) {
 function claveTienda(n, d) { return (norm(n) + '|' + norm(d)).replace(/\s+/g, ' '); }
 function vendCta(t) { var q = norm(t); return VENDS.filter(function (v) { return v.cli === cliSel() && norm(v.n) === q; })[0]; }
 /* ---------- Código y ubicación de cada tienda ---------- */
-var FALTA19 = 'Falta correr el SQL 19 en Supabase para guardar códigos y ubicaciones';
+var FALTA19 = 'Falta correr el SQL 20 en Supabase para guardar códigos y ubicaciones';
 /* Ubicación de una tienda { lat, lng, ok }. ok: la confirmó el gerente o el supervisor. En los ejemplos, Ana y Diana prueban con su GPS real: sus tiendas empiezan sin ubicación */
 function geoDe(p) {
   if (p.id in S.geo) return S.geo[p.id]; var g = geoEj(p);
@@ -1790,18 +1791,55 @@ function leerUbic(t) {
   if (!pe(la, ln)) return { mal: pe(ln, la) ? 'La latitud y la longitud están al revés' : 'Esa ubicación queda fuera del Perú' };
   return { lat: la, lng: ln };
 }
-/* Código y ubicación de una fila de Excel. Vacío = no cambia. p: la tienda, si ya existe */
+/* Ubicación de una fila de Excel. Vacío = no cambia. p: la tienda, si ya existe */
 function extraExcel(x, p) {
-  var o = {}, cod = String(x.codigo === undefined ? '' : x.codigo).trim(), la = String(x.latitud === undefined ? '' : x.latitud).trim(), ln = String(x.longitud === undefined ? '' : x.longitud).trim(), u = String(x.ubicacion === undefined ? '' : x.ubicacion).trim();
-  if (cod && (!p || p.cod !== cod)) o.cod = cod;
+  var o = {}, la = String(x.latitud === undefined ? '' : x.latitud).trim(), ln = String(x.longitud === undefined ? '' : x.longitud).trim(), u = String(x.ubicacion === undefined ? '' : x.ubicacion).trim();
   if (!u && (la || ln)) { if (!la || !ln) return { mal: 'Falta la ' + (la ? 'longitud' : 'latitud') }; var de = function (z) { z = z.replace(',', '.'); return z.indexOf('.') < 0 ? z + '.0' : z; }; u = de(la) + ', ' + de(ln); }
   if (u) { var g = leerUbic(u); if (g.mal) return g; if (!p || ubicTxt(g) !== ubicTxt(geoDe(p))) o.geo = { lat: g.lat, lng: g.lng, ok: true }; }
   return o;
 }
-/* Los códigos no se repiten en toda la empresa. Incluye las tiendas que el supervisor no ve porque son de otro equipo */
-function conCodigo() { return TODOS.concat(CLOUD ? S.codF || [] : TFUERA).filter(function (p) { return p.cod; }); }
-function ajena(p) { return TODOS.indexOf(p) < 0; }
-function mismoCod(a, b) { return !!a && !!b && norm(a) === norm(b); }
+/* El código lo pone el sistema al crear la tienda (SQL 20). Es de la tienda: vale igual en todas las cuentas */
+function codLocal(id) { return 'T-' + ('0000' + id).slice(-5); }
+var SINCOD = 'Ese código no existe. Déjalo vacío si la tienda es nueva';
+/* Todas las tiendas de la empresa, también las que el supervisor no ve porque son de otro equipo */
+function tiendasEmp() { return TODOS.concat(CLOUD ? S.codF || [] : TFUERA); }
+function oculta(p) { return TODOS.indexOf(p) < 0; }
+/* La atiende otra cuenta y esta todavía no: se suma con su mismo código y sin cambiarle los datos */
+function deOtra(p) { var cs = ctasDe(p); return cs.length > 0 && cs.indexOf(cliSel()) < 0; }
+/* El supervisor no puede tomar una tienda que en su misma cuenta es de otro equipo */
+function otroEquipo(p) { return oculta(p) && !deOtra(p); }
+var OTROEQ = 'Ya la atiende otro equipo de esta cuenta. Pide el cambio al gerente';
+
+/* ---------- Tiendas parecidas: para no crear dos veces la misma ---------- */
+function firmaT(p, g) {
+  var li = function (t, q) { t = norm(t || '').replace(/[^a-z0-9]+/g, ' '); return (t.replace(q, ' ').replace(/ +/g, '') || t.replace(/ +/g, '')); };
+  var d = li(p.addr, /\b(avenida|av|jiron|jr|calle|ca|cl|pasaje|psje|pje|urbanizacion|urb|nro|numero|num|no|n|cuadra|cdra)\b/g), nu = (String(p.addr || '').match(/\d+/g) || []).map(Number);
+  return { p: p, n: li(p.name, /\b(bodegas?|boticas?|farmacias?|minimarket|mini|market|minimercado|tiendas?|comercial|multiservicios|sac|eirl|srl|de|del|la|el|los|las|y)\b/g), d: d, nu: nu.length ? Math.max.apply(null, nu) : 0, z: norm(p.distrito || ''), g: g || null };
+}
+/* Parecido entre dos textos, de 0 a 1, por pares de letras en común */
+function parecido(a, b) {
+  if (a === b) return 1; if (a.length < 2 || b.length < 2) return 0; var m = {}, n = 0, i, k;
+  for (i = 0; i < a.length - 1; i++) { k = a.substr(i, 2); m[k] = (m[k] || 0) + 1; } for (i = 0; i < b.length - 1; i++) { k = b.substr(i, 2); if (m[k] > 0) { m[k]--; n++; } }
+  return 2 * n / (a.length + b.length - 2);
+}
+/* Devuelve cuánto se parecen dos tiendas, 0 si son distintas. Lejos en el mapa son dos locales, aunque se llamen igual */
+function mismaTienda(a, b) {
+  var m = a.g && b.g ? metros(a.g.lat, a.g.lng, b.g.lat, b.g.lng) : -1, n, d; if (m > 300 && a.g.ok && b.g.ok) return 0;
+  if (m < 0 || m > 50) { if (a.z !== b.z) return 0; }
+  n = parecido(a.n, b.n); if (n < 0.5) return 0; d = parecido(a.d, b.d);
+  return (m >= 0 && m <= 50 && n >= 0.6) || d === 1 || (n >= 0.8 && d >= 0.6 && !(a.nu && b.nu && Math.abs(a.nu - b.nu) > 200)) ? n + d : 0;
+}
+function firmas(l) { return l.map(function (p) { return firmaT(p, geoDe(p)); }); }
+/* Las que más se parecen a t, de mayor a menor. J: firmas donde buscar */
+function parecidas(t, J) { var f = firmaT(t, t.geo); return J.map(function (y) { return { p: y.p, v: mismaTienda(f, y) }; }).filter(function (x) { return x.v; }).sort(function (a, b) { return b.v - a.v; }).map(function (x) { return x.p; }); }
+function parSub(p) { return [p.cod, p.addr, p.distrito, ctasDe(p).join(', ')].filter(Boolean).join(' · '); }
+/* Filas del Excel por decidir. l: [{ n, addr, distrito, par, el }]. par es una tienda que ya existe o { fila, name } si es otra fila del mismo archivo */
+function parBox(l) {
+  if (!l.length) return ''; var sin = l.filter(function (x) { return !x.el; }).length;
+  return '<h3 class="mth3">Posibles repetidas</h3><div class="par">' + l.map(function (x, i) {
+    return '<div><span><span class="note">Fila ' + x.fila + '</span><b>' + esc(x.n) + '</b><span class="note">' + esc([x.addr, x.distrito].filter(Boolean).join(' · ')) + '</span></span><span><span class="note">' + (x.par.fila ? 'Se parece a la fila ' + x.par.fila : 'Ya existe') + '</span><b>' + esc(x.par.name) + '</b><span class="note">' + esc(parSub(x.par)) + (!x.par.fila && otroEquipo(x.par) ? '. ' + OTROEQ : '') + '</span></span><span class="seg" role="group" aria-label="' + esc(x.n) + '">' + [['m', 'Es la misma'], ['o', 'Es otra']].map(function (k) { return '<button data-act="parel" data-i="' + i + '" data-v="' + k[0] + '" aria-pressed="' + (x.el === k[0]) + '"' + (x.el === k[0] ? ' class="on"' : '') + '>' + k[1] + '</button>'; }).join('') + '</span></div>';
+  }).join('') + '</div>' + (sin ? '<p class="note">Elige en cada una. Lo que quede sin elegir no se carga.</p>' : '');
+}
 /* Filas de una hoja como { encabezado: valor }, con su número de fila. Los encabezados se buscan por nombre: mover columnas no rompe nada */
 function filasHoja(wb, nombre, clave) {
   var h = wb.Sheets[wb.SheetNames.filter(function (n) { return norm(n) === norm(nombre); })[0]]; if (!h) return null;
@@ -1825,7 +1863,7 @@ function revisarTienda(x, tipos) {
 }
 function leerPlantilla(wb) {
   var E = filasHoja(wb, 'Equipo', 'correo'), T = filasHoja(wb, 'Tiendas', 'direccion'), M = filasHoja(wb, 'Marcas', 'marca'); if (!T) return null;
-  var R = { ti: [], vend: [], ma: [], mal: [], nue: 0, act: 0 }, tipos = {}, ya = {}, sinU = {}, mal = function (h, f, n, t) { R.mal.push({ h: h, f: f, n: n, t: t }); };
+  var R = { ti: [], vend: [], ma: [], mal: [], mes: mesK(Date.now()) }, tipos = {}, ya = {}, sinU = {}, mal = function (h, f, n, t) { R.mal.push({ h: h, f: f, n: n, t: t }); };
   (E || []).forEach(function (x) {
     if (norm(x.rol || '') === 'gerente') return; if (!x.nombre) return mal('Equipo', x._f, '', 'Falta el nombre');
     var v = vendCta(x.nombre), t = TRUTA.filter(function (y) { return norm(y) === norm(x['tipo de ruta'] || ''); })[0], mes = x['venta del mes (s/)'], n = Number(mes);
@@ -1833,16 +1871,20 @@ function leerPlantilla(wb) {
     if (mes !== '' && mes !== undefined && !(n > 0)) return mal('Equipo', x._f, x.nombre, 'La venta del mes debe ser un número');
     if (t) tipos[v.n] = t; R.vend.push({ n: v.n, t: t || '', mes: n > 0 ? Math.round(n) : 0 });
   });
-  var pto = {}, yaC = {}, porC = {}; TODOS.forEach(function (p) { pto[claveTienda(p.name, p.addr)] = p; }); conCodigo().forEach(function (p) { porC[norm(p.cod)] = p; });
+  var pto = {}, yaP = {}, porC = {}, emp = tiendasEmp(), J = firmas(emp), JF = [], CQ = ['cuota del mes (s/)', 'cuota (s/)', 'cuota del mes', 'cuota'];
+  emp.forEach(function (p) { pto[claveTienda(p.name, p.addr)] = p; if (p.cod) porC[norm(p.cod)] = p; });
   T.forEach(function (x) {
     var s = String(x.semana === undefined ? '' : x.semana).trim(), k = s === '1' ? 10 : s === '2' ? 20 : 0; x.dias = [1, 2, 3, 4, 5, 6].filter(function (d) { return String(x[norm(DLET[d])] || '').trim() !== ''; }).map(function (d) { return k + d; });
     if (s && !k && norm(s) !== 'todas') return mal('Tiendas', x._f, x.nombre, 'Semana debe ser Todas, 1 o 2');
     var r = revisarTienda(x, tipos); if (r.mal) return mal('Tiendas', x._f, x.nombre, r.mal);
     var c = claveTienda(r.t.name, r.t.addr); if (ya[c]) return mal('Tiendas', x._f, x.nombre, 'Repetida, igual que la fila ' + ya[c]);
-    var k1 = norm(x.codigo === undefined ? '' : x.codigo), pc = porC[k1], p = pc || pto[c]; if (k1 && yaC[k1]) return mal('Tiendas', x._f, x.nombre, 'Código repetido, igual que la fila ' + yaC[k1]);
-    if (pc && (ajena(pc) || (pto[c] && pto[c] !== pc))) return mal('Tiendas', x._f, x.nombre, 'El código ' + x.codigo + ' ya es de ' + pc.name);
+    var k1 = norm(x.codigo === undefined ? '' : x.codigo), p = k1 ? porC[k1] : pto[c]; if (k1 && !p) return mal('Tiendas', x._f, x.nombre, SINCOD);
+    if (p && yaP[p.id]) return mal('Tiendas', x._f, x.nombre, 'Repetida, igual que la fila ' + yaP[p.id]); if (p && otroEquipo(p)) return mal('Tiendas', x._f, x.nombre, OTROEQ);
     var ex = extraExcel(x, p); if (ex.mal) return mal('Tiendas', x._f, x.nombre, ex.mal); Object.assign(r.t, ex);
-    ya[c] = x._f; if (k1) yaC[k1] = x._f; if (p) { r.t.id = p.id; R.act++; } else R.nue++; R.ti.push(r.t);
+    var q = leeMonto(CQ.map(function (k) { return x[k]; }).filter(function (v) { return v !== undefined; })[0]); if (q !== q) return mal('Tiendas', x._f, x.nombre, 'La cuota debe ser un número'); r.t.q = q; r.t.fila = x._f;
+    ya[c] = x._f; if (p) { yaP[p.id] = x._f; r.t.id = p.id; r.t.solo = deOtra(p); }
+    else { r.t.par = parecidas(r.t, J)[0] || parecidas(r.t, JF)[0]; if (r.t.par && !r.t.par.id && !r.t.par.fila) r.t.par = null; JF.push(firmaT(r.t, r.t.geo)); }
+    R.ti.push(r.t);
   });
   var yaM = {}; (M || []).forEach(function (x) {
     if (!x.marca) return mal('Marcas', x._f, '', 'Falta la marca'); var q = norm(x.marca); if (yaM[q]) return mal('Marcas', x._f, x.marca, 'Marca repetida');
@@ -1851,32 +1893,40 @@ function leerPlantilla(wb) {
   });
   return R;
 }
+/* Lo que se carga: sin lo que falta decidir. "Es la misma" usa la tienda que ya existe */
+function tiendasListas(R) {
+  var ya = {}; R.ti.forEach(function (t) { if (!t.par && t.id) ya[t.id] = 1; });
+  return R.ti.map(function (t) { if (!t.par || t.el === 'o') return t; if (t.el !== 'm' || t.par.fila || ya[t.par.id] || otroEquipo(t.par)) return null; ya[t.par.id] = 1; return Object.assign({}, t, { id: t.par.id, solo: deOtra(t.par) }); }).filter(Boolean);
+}
+function porDecidir(R) { return R.ti.filter(function (t) { return t.par; }).map(function (t) { return { n: t.name, addr: t.addr, distrito: t.distrito, fila: t.fila, par: t.par, el: t.el, r: t }; }); }
+/* Cuotas del Excel: { tienda: partes }. El total se reparte como ya estaba o en partes iguales */
+function cuotasListas(l, mes) { var c = cliSel(), o = {}; l.forEach(function (t) { if (t.q && !(t.id && bloqueada(c, mes, t.id))) o[t.id] = conTotal(partesT(c, mes, t.id), t.q, cuoCols(c)); }); return o; }
 /* El supervisor carga tiendas; marcas y metas las pone el gerente */
 function elegirExcel(f) {
   if (!f) return; if (typeof XLSX === 'undefined') { toast('No se cargó el lector de Excel. Revisa tu conexión y recarga.'); return; }
   f.arrayBuffer().then(function (b) {
     var wb = XLSX.read(b, { type: 'array' }), H = leerCambios(wb); if (H) { H.nom = f.name; ui.chg = H; ui.te = null; ui.imp = null; ui.fsec = ui.fsec || 'canales'; render(); window.scrollTo(0, 0); return; }
-    if (ui.fsec === 'cuotas') { toast('Usa el archivo que da Descargar Excel'); return; }
     var R = leerPlantilla(wb); if (R && !soyGer()) { R.ma = []; R.vend.forEach(function (v) { v.mes = 0; }); } if (!R) { toast('Ese archivo no es la plantilla: no tiene la hoja Tiendas'); return; }
-    R.nom = f.name; ui.imp = R; render(); window.scrollTo(0, 0);
+    R.nom = f.name; ui.imp = R; ui.te = null; ui.chg = null; ui.fsec = 'canales'; render(); window.scrollTo(0, 0);
   }).catch(function () { toast('No se pudo leer el archivo. Usa la plantilla en formato Excel.'); });
 }
 function revisionBox() {
-  var R = ui.imp, n = R.ti.length + R.vend.length + R.ma.length, fila = function (a, b, h) { var m = R.mal.filter(function (x) { return x.h === h; }).length; return '<tr><td><b>' + a + '</b></td><td class="n">' + b + '</td><td class="n' + (m ? ' imal' : '') + '">' + m + '</td></tr>'; };
-  return '<h3>Revisa antes de cargar</h3><p class="note">' + esc(R.nom) + '</p><table class="rtab imt"><thead><tr><th></th><th class="n">Listas</th><th class="n">Por corregir</th></tr></thead><tbody>' + fila('Asesores', R.vend.length, 'Equipo') + fila('Tiendas', R.ti.length, 'Tiendas') + fila('Marcas', R.ma.length, 'Marcas') + '</tbody></table>' +
-    (R.act ? '<p class="note">' + plural(R.nue, 'tienda nueva', 'tiendas nuevas') + ' y ' + plural(R.act, 'que ya existe y se actualiza', 'que ya existen y se actualizan') + '.</p>' : '') +
+  var R = ui.imp, l = tiendasListas(R), D = porDecidir(R), act = l.filter(function (t) { return t.id && !t.nueva && !t.solo; }).length, otra = l.filter(function (t) { return t.solo; }).length, nue = l.length - act - otra, cq = l.filter(function (t) { return t.q && !(t.id && bloqueada(cliSel(), R.mes, t.id)); }), fijas = l.filter(function (t) { return t.q; }).length - cq.length, n = l.length + R.vend.length + R.ma.length, h = mesK(Date.now()), fila = function (a, b, h) { var m = R.mal.filter(function (x) { return x.h === h; }).length; return '<tr><td><b>' + a + '</b></td><td class="n">' + b + '</td><td class="n' + (m ? ' imal' : '') + '">' + m + '</td></tr>'; };
+  return '<h3>Revisa antes de cargar</h3><p class="note">' + esc(R.nom) + '</p><table class="rtab imt"><thead><tr><th></th><th class="n">Listas</th><th class="n">Por corregir</th></tr></thead><tbody>' + fila('Asesores', R.vend.length, 'Equipo') + fila('Tiendas', l.length, 'Tiendas') + fila('Marcas', R.ma.length, 'Marcas') + '</tbody></table>' +
+    (act || otra ? '<p class="note">' + [plural(nue, 'tienda nueva', 'tiendas nuevas'), act ? plural(act, 'que ya existe y se actualiza', 'que ya existen y se actualizan') : '', otra ? plural(otra, 'que ya atiende otra cuenta y conserva su código', 'que ya atiende otra cuenta y conservan su código') : ''].filter(Boolean).join(', ') + '.</p>' : '') +
+    (cq.length || fijas ? '<div class="imq"><span><b>Cuotas: ' + soles(cq.reduce(function (s, t) { return s + t.q; }, 0)) + '</b><span class="note">En ' + tiendasTxt(cq.length) + (l.length > cq.length + fijas ? ', ' + (l.length - cq.length - fijas) + ' sin cuota' : '') + '</span></span><label>Son de <select data-impm="1">' + opc([0, 1, 2, 3].map(function (i) { var k = mesMas(h, i); return [k, mesLargo(k)]; }), R.mes) + '</select></label></div>' + (fijas ? '<p class="note">' + plural(fijas, 'tienda conserva', 'tiendas conservan') + ' la cuota que definió gerencia.</p>' : '') : '') + parBox(D) +
     (R.mal.length ? '<h3 class="mth3">Por corregir en el Excel</h3><div class="iml">' + R.mal.slice(0, 60).map(function (x) { return '<div><span class="note">' + x.h + ', fila ' + x.f + '</span><b>' + esc(x.n || 'Sin nombre') + '</b><span>' + esc(x.t) + '</span></div>'; }).join('') + '</div>' + (R.mal.length > 60 ? '<p class="note">Y ' + (R.mal.length - 60) + ' más.</p>' : '') + '<p class="note">Lo que está por corregir no se carga. Arréglalo y sube el mismo archivo: lo ya cargado no se duplica.</p>' : '') +
     '<div class="fsv">' + (n ? '<button class="btn" data-act="impok"' + (ui.impb ? ' disabled' : '') + '>' + (ui.impb ? 'Cargando…' : 'Cargar lo que está listo') + '</button>' : '') + '<button class="out" data-act="impno"' + (ui.impb ? ' disabled' : '') + '>Cancelar</button></div>';
 }
 /* Pone las tiendas en la base, en la cartera de su asesor y en su calendario */
 /* Espera a que se guarde todo lo pendiente del plan; si algo falló, avisa */
 function planGuardado(antes) { return COLARP.then(function () { if (FALLOSP !== antes) throw new Error('la ruta no se guardó'); }); }
-/* l: tiendas { id, name, addr, distrito, cadena, v, dias, baja }. v vacío = sigue con quien está; dias null = no cambian. desde: día en que empieza a valer */
+/* l: tiendas { id, name, addr, distrito, cadena, v, dias, baja, solo }. solo: solo se suma al asesor, sus datos no cambian. v vacío = sigue con quien está; dias null = no cambian. desde: día en que empieza a valer */
 function ponerTiendas(l, desde) {
   var f0 = FALLOSP, c = cliSel(), nue = l.filter(function (t) { return !t.id; }), otros = [], d = desde || hoy(), ayer = masDias(d, -1);
   if (CLOUD && CUO.falta && d > hoy()) return Promise.reject(new Error(FALTA18));
-  if (S.sin19 && l.some(function (t) { return t.cod || t.geo; })) return Promise.reject(new Error(FALTA19));
-  nue.forEach(function (t) { t.id = CLOUD ? uuid() : TODOS.concat(TFUERA).reduce(function (m, p) { return Math.max(m, p.id); }, 0) + 1; t.nueva = true; if (!CLOUD) TODOS.push({ id: t.id }); });
+  if (S.sin19 && l.some(function (t) { return t.geo; })) return Promise.reject(new Error(FALTA19));
+  nue.forEach(function (t) { t.id = CLOUD ? uuid() : TODOS.concat(TFUERA).reduce(function (m, p) { return Math.max(m, p.id); }, 0) + 1; t.nueva = true; if (!CLOUD) { t.cod = codLocal(t.id); TODOS.push({ id: t.id }); } });
   l.forEach(function (t) {
     t.zona = ZMAP[t.distrito] || (pdvById(t.id) || {}).zona || ''; t.f = undefined; if (!t.v && !t.baja) return;
     VENDS.forEach(function (v) { if (v.n !== t.v && v.cli === c && (RP.c[v.n] || []).indexOf(t.id) >= 0 && ((RP.f[v.n + '|' + t.id] || {}).b || '9') >= d) otros.push([v.n, t.id, ayer]); });
@@ -1888,8 +1938,9 @@ function ponerTiendas(l, desde) {
     /* Se congela la ruta anterior antes de tocar la cartera: los días pasados no cambian */
     Object.keys(por).concat(Object.keys(quita)).forEach(congelar);
     l.forEach(function (t) {
-      var p = pdvById(t.id); if (!p) { p = { id: t.id, hora: '', ctas: [c], v: t.v || '' }; TODOS.push(p); }
-      Object.assign(p, { name: t.name, addr: t.addr, distrito: t.distrito, zona: t.zona, cadena: t.cadena }); if (t.cod !== undefined) p.cod = t.cod; if (t.geo !== undefined) S.geo[t.id] = t.geo; if (t.v) { if (!p.v) p.v = t.v; if ((p.ctas = p.ctas || []).indexOf(c) < 0) p.ctas.push(c); }
+      var p = pdvById(t.id), ocu = p ? null : tiendasEmp().filter(function (x) { return x.id === t.id; })[0]; if (ocu) { [S.codF || [], TFUERA].forEach(function (a) { if (a.indexOf(ocu) >= 0) a.splice(a.indexOf(ocu), 1); }); p = ocu; if (!p.ctas) p.ctas = ctasDe(p); TODOS.push(p); }
+      if (!p) { p = { id: t.id, hora: '', ctas: [c], v: t.v || '' }; TODOS.push(p); }
+      if (!t.solo) Object.assign(p, { name: t.name, addr: t.addr, distrito: t.distrito, zona: t.zona, cadena: t.cadena }); if (t.cod) p.cod = t.cod; if (t.geo !== undefined && !t.solo) S.geo[t.id] = t.geo; if (t.v) { if (!p.ctas) p.ctas = ctasDe(p); if (!p.v) p.v = t.v; if (p.ctas.indexOf(c) < 0) p.ctas.push(c); }
       if (t.v) { var kf = t.v + '|' + t.id; if ((RP.c[t.v] = RP.c[t.v] || []).indexOf(t.id) < 0) RP.c[t.v].push(t.id); if (t.f.a) RP.f[kf] = { a: t.f.a, b: '' }; else delete RP.f[kf]; }
     });
     otros.forEach(function (o) { var kf = o[0] + '|' + o[1]; if (CLOUD && CUO.falta) RP.c[o[0]] = RP.c[o[0]].filter(function (id) { return id !== o[1]; }); else RP.f[kf] = { a: (RP.f[kf] || {}).a || '', b: ayer }; });
@@ -1906,10 +1957,11 @@ function ponerTiendas(l, desde) {
   });
 }
 function cargarExcel() {
-  var R = ui.imp, c = cliSel(), f0 = FALLOSP; if (!R || ui.impb) return;
+  var R = ui.imp, c = cliSel(), f0 = FALLOSP, l = R && tiendasListas(R); if (!R || ui.impb) return;
   if (CLOUD && RP.falta) { toast('Falta correr el SQL 17 en Supabase para guardar las rutas'); return; }
+  if (CLOUD && CUO.falta && l.some(function (t) { return t.q; })) { toast(FALTA18); return; }
   ui.impb = true; render();
-  (R.ti.length ? ponerTiendas(R.ti) : Promise.resolve()).then(function () {
+  (l.length ? ponerTiendas(l) : Promise.resolve()).then(function () {
     R.vend.forEach(function (v) { if (v.t && rutaDe(v.n, hoy()).t !== v.t) editarBase(v.n, function (r) { r.t = v.t; }); });
     R.ma.forEach(function (m) { var y = S.cfg.marcas.filter(function (x) { return x.cliente === c && norm(x.n) === norm(m.n); })[0]; if (!y) S.cfg.marcas.push({ n: m.n, cat: m.cat, cliente: c, excepto: [] }); else { m.n = y.n; if (m.cat) y.cat = m.cat; } });
     return CLOUD && soyGer() ? Nube.cfgSync() : null;
@@ -1919,8 +1971,8 @@ function cargarExcel() {
     R.vend.forEach(function (v) { if (v.mes) { hay = true; t.vend = t.vend || {}; t.vend[claveV(v.n)] = Object.assign({}, t.vend[claveV(v.n)], { mes: v.mes }); } });
     R.ma.forEach(function (m) { Object.keys(m.pr).forEach(function (cn) { hay = true; t.canal = t.canal || {}; var x = t.canal[cn] = Object.assign({}, canalCfg(c, cn), t.canal[cn]); x.sug = Object.assign({}, x.sug); delete x.sug[m.n]; x.sug[claveMarca(m.n)] = m.pr[cn]; }); });
     if (!hay) return; S.cfg.metas = S.cfg.metas || {}; S.cfg.metas[c] = t; return CLOUD ? Nube.metasSet(c, t) : null;
-  }).then(function () { return planGuardado(f0); }).then(function () {
-    ui.impb = false; ui.imp = null; save(); render(); toast('Listo: ' + [R.ti.length ? tiendasTxt(R.ti.length) : '', R.ma.length ? plural(R.ma.length, 'marca', 'marcas') : '', R.vend.length ? plural(R.vend.length, 'asesor', 'asesores') : ''].filter(Boolean).join(', '));
+  }).then(function () { return planGuardado(f0); }).then(function () { var q = cuotasListas(l, R.mes); return Object.keys(q).length ? guardarCuotas(c, R.mes, q) : null; }).then(function () {
+    ui.impb = false; ui.imp = null; ui.cq = null; save(); render(); toast('Listo: ' + [l.length ? tiendasTxt(l.length) : '', l.some(function (t) { return t.q; }) ? 'cuotas' : '', R.ma.length ? plural(R.ma.length, 'marca', 'marcas') : '', R.vend.length ? plural(R.vend.length, 'asesor', 'asesores') : ''].filter(Boolean).join(', '));
   }, function (e) { ui.impb = false; render(); toast('No se completó: ' + ((e && e.message) || 'sin conexión') + '. Vuelve a intentar, no se duplica nada.'); });
 }
 /* Formulario de una tienda, nueva o existente. Al pasarla a otra persona se piden sus días; los demás cambios de ruta van en la pestaña Ruta */
@@ -1928,10 +1980,15 @@ var BAJA = '*baja';
 function tiendaBox() {
   var x = ui.te, vs = vendsF(), op = function (l, v, n) { return (v ? '' : '<option value="">' + n + '</option>') + l.map(function (y) { return '<option' + (y === v ? ' selected' : '') + '>' + esc(y) + '</option>'; }).join(''); };
   var ds = uniq(Object.keys(ZMAP).concat(TODOS.map(function (p) { return p.distrito; }).filter(Boolean))).sort(function (a, b) { return a.localeCompare(b, 'es'); }), cam = function (k, n, c) { return '<label>' + n + c.replace('@', 'data-te="' + k + '" class="txt"') + '</label>'; };
-  return '<h3>' + (x.id ? 'Editar tienda' : 'Nueva tienda') + '</h3><div class="tef">' + (S.sin19 ? '' : cam('cod', 'Código (opcional)', '<input @ autocomplete="off" maxlength="40" value="' + esc(x.cod) + '">')) + cam('nombre', 'Nombre', '<input @ value="' + esc(x.nombre) + '">') + cam('direccion', 'Dirección', '<input @ value="' + esc(x.direccion) + '">') + cam('distrito', 'Distrito', '<input @ list="dsl" autocomplete="off" value="' + esc(x.distrito) + '">') + '<datalist id="dsl">' + ds.map(function (d) { return '<option value="' + esc(d) + '">'; }).join('') + '</datalist>' +
+  return '<h3>' + (x.id ? 'Editar tienda' : 'Nueva tienda') + '</h3>' + (S.sin19 ? '' : x.id ? (x.cod ? '<p class="note tec">Código <b>' + esc(x.cod) + '</b></p>' : '') : '<p class="note tec">El código se pone solo al guardar.</p>') + '<div class="tef">' + cam('nombre', 'Nombre', '<input @ value="' + esc(x.nombre) + '">') + cam('direccion', 'Dirección', '<input @ value="' + esc(x.direccion) + '">') + cam('distrito', 'Distrito', '<input @ list="dsl" autocomplete="off" value="' + esc(x.distrito) + '">') + '<datalist id="dsl">' + ds.map(function (d) { return '<option value="' + esc(d) + '">'; }).join('') + '</datalist>' +
     cam('canal', 'Canal', '<select @>' + op(canales([cliSel()]), x.canal, 'Elegir canal') + '</select>') + cam('vendedor', 'Asesor', '<select @>' + op(vs.map(function (v) { return v.n; }), x.vendedor === BAJA ? '' : x.vendedor, x.id && !x.v0 ? 'De baja' : 'Elegir asesor') + (x.id && x.v0 ? '<option value="' + BAJA + '"' + (x.vendedor === BAJA ? ' selected' : '') + '>De baja</option>' : '') + '</select>') + (x.id && (!x.vendedor || x.vendedor === x.v0 || x.vendedor === BAJA) ? '' : (x.vendedor && rutaDe(x.vendedor, hoy()).t === 'Bolsa' ? '' : '<div class="ted"><span>Días de visita</span><div class="kz kzm">' + [1, 2, 3, 4, 5, 6].map(function (d) { var on = x.dias.indexOf(d) >= 0; return '<button data-act="tedia" data-v="' + d + '" aria-pressed="' + on + '"' + (on ? ' class="on"' : '') + '><small>' + DLET[d] + '</small></button>'; }).join('') + '</div></div>')) +
-    '</div>' + (S.sin19 ? '<p class="note" style="margin-top:16px">' + FALTA19 + '.</p>' : ubicBox(x)) + (x.err ? '<p class="err">' + esc(x.err) + '</p>' : '') + '<div class="fsv"><button class="btn" data-act="teok"' + (x.b ? ' disabled' : '') + '>Guardar</button><button class="out" data-act="teno">Cancelar</button></div>';
+    '</div>' + (S.sin19 ? '<p class="note" style="margin-top:16px">' + FALTA19 + '.</p>' : ubicBox(x)) + (x.err ? '<p class="err">' + esc(x.err) + '</p>' : '') + parForm(x) + '<div class="fsv">' + (x.par && x.par.some(function (p) { return claveTienda(p.name, p.addr) === claveTienda(x.nombre, x.direccion); }) ? '' : '<button class="btn" data-act="' + (x.par ? 'teotra' : 'teok') + '"' + (x.b ? ' disabled' : '') + '>' + (x.par ? 'Es otra, guardar' : 'Guardar') + '</button>') + '<button class="out" data-act="teno">Cancelar</button></div>';
 }
+function parForm(x) {
+  return !x.par ? '' : '<div class="parf"><h3>' + (x.par.length > 1 ? 'Se parece a tiendas que ya existen' : 'Se parece a una tienda que ya existe') + '</h3><div class="par">' + x.par.map(function (p) { return '<div><span><b>' + esc(p.name) + '</b><span class="note">' + esc(parSub(p)) + '</span></span>' + (otroEquipo(p) ? '<span class="note">' + OTROEQ + '.</span>' : '<button class="btn g" data-act="teigual" data-id="' + esc(p.id) + '"' + (x.b ? ' disabled' : '') + '>Es la misma</button>') + '</div>'; }).join('') + '</div></div>';
+}
+/* Abre la ficha para editar una tienda */
+function editarTienda(p) { var g = geoDe(p), v = duenoT(cliSel(), p.id, hoy()); return { id: p.id, cod: p.cod || '', ubic: ubicTxt(g), u0: ubicTxt(g), uc: !!g && !g.ok, nombre: p.name, direccion: p.addr, distrito: p.distrito, canal: p.cadena, vendedor: v, v0: v, dias: [], err: '' }; }
 /* Ubicación: se pega desde Google Maps o se marca en el mapa. Al ponerla aquí queda confirmada */
 function ubicBox(x) {
   return '<div class="teu"><label for="teu">Ubicación</label><div><input id="teu" class="txt" autocomplete="off" placeholder="Pega las coordenadas de Google Maps" value="' + esc(x.ubic) + '"><span id="teue">' + ubicEst(x) + '</span></div>' + (window.L ? '<div class="tmap" id="tmap"></div><span class="note">Toca el mapa o mueve el punto para ajustarla.</span>' : '') + '</div>';
@@ -1966,23 +2023,26 @@ function pinTienda(g, ir) {
     var x = ui.te, v = x && x.distrito ? tiendasCta().filter(function (p) { return norm(p.distrito) === norm(x.distrito) && geoDe(p); })[0] : null; v = v ? geoDe(v) : null; TMAP.setView(v ? [v.lat, v.lng] : [-12.06, -77.04], v ? 14 : 11, { animate: false });
   }
 }
-function guardarTienda() {
-  var x = ui.te, r, igual = !!x.id && (x.vendedor || '') === (x.v0 || ''), baja = x.vendedor === BAJA; if (x.b) return;
+/* igual: la tienda que ya existe y es la misma. otra: ya se dijo que no es ninguna de las parecidas */
+function guardarTienda(igual0, otra) {
+  var x = ui.te, r, igual = !!x.id && (x.vendedor || '') === (x.v0 || ''), baja = x.vendedor === BAJA, cl = claveTienda(x.nombre, x.direccion); if (x.b) return;
+  if (igual0 && !deOtra(igual0) && duenoT(cliSel(), igual0.id, hoy())) { ui.te = editarTienda(igual0); render(); toast('Esa tienda ya está en tu lista'); return; }
   if (igual || baja) { var v = vendsF()[0]; r = v ? revisarTienda(Object.assign({}, x, { vendedor: v.n, dias: [1] }), {}) : { mal: 'Esta cuenta no tiene asesores' }; } else r = revisarTienda(x, {});
-  if (!r.mal && TODOS.some(function (p) { return p.id !== x.id && claveTienda(p.name, p.addr) === claveTienda(r.t.name, r.t.addr); })) r = { mal: 'Ya hay una tienda con ese nombre y esa dirección' };
+  if (!r.mal && !igual0 && tiendasEmp().some(function (p) { return (x.id ? p.id !== x.id : otra) && claveTienda(p.name, p.addr) === cl; })) r = { mal: 'Ya hay una tienda con ese nombre y esa dirección' };
   if (!r.mal && !S.sin19) {
-    var cod = String(x.cod || '').trim(), ub = x.ubic.trim(), g = ub ? leerUbic(ub) : null, otra = conCodigo().filter(function (p) { return p.id !== x.id && mismoCod(p.cod, cod); })[0];
-    if (otra) r = { mal: 'El código ' + cod + ' ya es de ' + otra.name }; else if (g && g.mal) r = { mal: g.mal };
-    else { r.t.cod = cod; if (ub !== x.u0 || x.ucf) r.t.geo = g ? { lat: g.lat, lng: g.lng, ok: true } : null; }
+    var ub = x.ubic.trim(), g = ub ? leerUbic(ub) : null;
+    if (g && g.mal) r = { mal: g.mal }; else if (ub !== x.u0 || x.ucf) r.t.geo = g ? { lat: g.lat, lng: g.lng, ok: true } : null;
   }
   if (!r.mal && !igual && CLOUD && RP.falta) r = { mal: 'Falta correr el SQL 17 en Supabase para guardar la ruta' };
   if (!r.mal && baja && CLOUD && CUO.falta) r = { mal: FALTA18 };
-  if (r.mal) { x.err = r.mal; render(); return; }
-  if (igual || baja) { r.t.v = null; r.t.dias = null; } r.t.baja = baja; if (x.id) r.t.id = x.id; x.err = ''; x.b = true; render();
-  ponerTiendas([r.t]).then(function () { ui.te = null; save(); render(); toast(baja ? 'Tienda de baja' : 'Tienda guardada'); }, function (e) { x.b = false; x.err = (e && e.message) || 'No se pudo guardar'; render(); });
+  x.par = null; if (r.mal) { x.err = r.mal; render(); return; } x.err = '';
+  if (!x.id && !igual0 && !otra) { var pa = parecidas(r.t, firmas(tiendasEmp())).slice(0, 3); if (pa.length) { x.par = pa; render(); return; } }
+  if (igual0) r.t = { id: igual0.id, name: igual0.name, addr: igual0.addr, distrito: igual0.distrito, cadena: igual0.cadena, v: r.t.v, dias: r.t.dias, solo: true };
+  if (igual || baja) { r.t.v = null; r.t.dias = null; } r.t.baja = baja; if (x.id) r.t.id = x.id; x.b = true; render();
+  ponerTiendas([r.t]).then(function () { var p = pdvById(r.t.id); ui.te = null; save(); render(); toast(baja ? 'Tienda de baja' : 'Tienda guardada' + (!x.id && p.cod ? ' con el código ' + p.cod : '')); }, function (e) { x.b = false; x.err = (e && e.message) || 'No se pudo guardar'; render(); });
 }
 /* ---------- Tiendas y canales ---------- */
-if (!CLOUD) { TODOS.forEach(function (p) { if (p.cod === undefined) p.cod = 'T-' + ('00' + p.id).slice(-3); }); aplicarCanales(); }
+if (!CLOUD) { TODOS.forEach(function (p) { p.cod = codLocal(p.id); }); aplicarCanales(); }
 /* En modo local los cambios se guardan aparte de las tiendas de ejemplo */
 function aplicarCanales() { var m = S.cfg.canalPto || {}; TODOS.forEach(function (p) { if (p.id in m) p.cadena = m[p.id]; }); }
 function ctasDe(p) { return (p.ctas || [cliV(p.v)]).filter(Boolean); }
@@ -2351,11 +2411,14 @@ document.addEventListener('click', function (e) {
   else if (a === 'impno') ui.imp = null;
   else if (a === 'chno') ui.chg = null;
   else if (a === 'chmas') ui.chg.mx = (ui.chg.mx || 100) + 100;
-  else if (a === 'tenue') ui.te = { cod: '', ubic: '', u0: '', nombre: '', direccion: '', distrito: '', canal: '', vendedor: vendsF().length === 1 ? vendsF()[0].n : '', dias: [], err: '' };
-  else if (a === 'teed') { var tp = pdvById(pid(b.dataset.id)), tg = geoDe(tp); ui.te = { id: tp.id, cod: tp.cod || '', ubic: ubicTxt(tg), u0: ubicTxt(tg), uc: !!tg && !tg.ok, nombre: tp.name, direccion: tp.addr, distrito: tp.distrito, canal: tp.cadena, vendedor: duenoT(cliSel(), tp.id, hoy()), v0: duenoT(cliSel(), tp.id, hoy()), dias: [], err: '' }; }
+  else if (a === 'tenue') ui.te = { ubic: '', u0: '', nombre: '', direccion: '', distrito: '', canal: '', vendedor: vendsF().length === 1 ? vendsF()[0].n : '', dias: [], err: '' };
+  else if (a === 'teed') ui.te = editarTienda(pdvById(pid(b.dataset.id)));
   else if (a === 'tedia') { var td = +b.dataset.v, tl = ui.te.dias; if (tl.indexOf(td) >= 0) tl.splice(tl.indexOf(td), 1); else tl.push(td); }
   else if (a === 'teuok') { ui.te.ucf = true; document.getElementById('teue').innerHTML = ubicEst(ui.te); return; }
   else if (a === 'teok') { guardarTienda(); return; }
+  else if (a === 'teotra') { guardarTienda(null, true); return; }
+  else if (a === 'teigual') { guardarTienda(ui.te.par.filter(function (p) { return String(p.id) === b.dataset.id; })[0]); return; }
+  else if (a === 'parel') { var pr = ui.chg ? porDecidirCh(ui.chg)[+b.dataset.i] : porDecidir(ui.imp)[+b.dataset.i]; pr.r.el = b.dataset.v; if (ui.chg) { pr.r.p = pr.r.el === 'm' && !pr.par.fila ? pr.par : null; ui.chg.pr = null; } }
   else if (a === 'teno') ui.te = null;
   else if (a === 'nxabrir') ui.nxOpen = true;
   else if (a === 'rvend') { ui.rv = b.dataset.n; render(); window.scrollTo(0, 0); return; }
@@ -2378,6 +2441,7 @@ document.addEventListener('change', function (e) {
   }
   if (e.target.dataset && e.target.dataset.canal) { ponerCanal(TODOS.filter(function (p) { return String(p.id) === e.target.dataset.canal; })[0], e.target.value); return; }
   if (e.target.id === 'xlsf') { elegirExcel(e.target.files[0]); e.target.value = ''; return; }
+  if (e.target.dataset && e.target.dataset.impm) { ui.imp.mes = e.target.value; render(); return; }
   if (e.target.dataset && e.target.dataset.te) { ui.te[e.target.dataset.te] = e.target.value; if (e.target.dataset.te === 'vendedor') render(); return; }
   if (e.target.id === 'logoc') { subirLogo(e.target.files[0]); return; }
   var inp = e.target;
