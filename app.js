@@ -148,7 +148,7 @@ function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '28-dic b67';
+var VERSION = '28-dic b68';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -1794,6 +1794,7 @@ function leerUbic(t) {
 /* Ubicación de una fila de Excel. Vacío = no cambia. p: la tienda, si ya existe */
 function extraExcel(x, p) {
   var o = {}, la = String(x.latitud === undefined ? '' : x.latitud).trim(), ln = String(x.longitud === undefined ? '' : x.longitud).trim(), u = String(x.ubicacion === undefined ? '' : x.ubicacion).trim();
+  if (!u && !ln && /\d[,;\s]+-?\d+\.\d/.test(la)) u = la; /* pegaron las dos juntas en una sola celda */
   if (!u && (la || ln)) { if (!la || !ln) return { mal: 'Falta la ' + (la ? 'longitud' : 'latitud') }; var de = function (z) { z = z.replace(',', '.'); return z.indexOf('.') < 0 ? z + '.0' : z; }; u = de(la) + ', ' + de(ln); }
   if (u) { var g = leerUbic(u); if (g.mal) return g; if (!p || ubicTxt(g) !== ubicTxt(geoDe(p))) o.geo = { lat: g.lat, lng: g.lng, ok: true }; }
   return o;
