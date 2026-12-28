@@ -453,3 +453,8 @@ button.cta:hover{background:#F3F9FB}.cta:focus-visible{outline:2px solid var(--a
 .dxb{padding:26px 28px}.dxb h2{margin:0;font-size:20px}.dxf{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:18px 0 0}.dxf .fsel select,.dxf .fsel input[type=date]{width:100%;min-width:0}.dxb .mdr label .note{display:block}
 @media (max-width:700px){.dxb{padding:18px}.dxf{grid-template-columns:1fr 1fr}}
 .dxb .mdr:has(.tg:not(:checked)) .mdn b,.dxb .mdr:has(.tg:not(:checked)) .mdn .note,.dxb .mdr:has(.tg:not(:checked)) label{opacity:1}
+
+.tpc{margin:0 0 16px}.tpc button span{margin-left:5px;font-weight:400;opacity:.75}.ff-c select.txt{width:auto;max-width:210px;height:40px;text-transform:none;letter-spacing:0;font-weight:400;margin:0}
+.gtp{padding:12px 20px 0}.gtp h4{margin:0 0 4px;font-size:13.5px;font-weight:600}.gtp h4 span{font-weight:400;color:var(--mut,#64748B)}.gtp .tir{padding:0 0 10px;margin-left:-4px}
+.dxt{padding:2px 0 14px;margin:0!important}.sw:has([id^="vfci_"]:not(:checked))+.sw{display:none}
+@media (max-width:700px){.dxt{flex-wrap:wrap!important}}

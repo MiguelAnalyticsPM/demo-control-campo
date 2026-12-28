@@ -142,13 +142,17 @@ var TIPOS = ['Sí/No', 'Número', 'Texto corto', 'Elegir una opción', 'Foto'];
 function listaDe(t) { return t === 'm' ? S.cfg.marcas : (t === 'o' ? S.cfg.objetivos : S.cfg.extras); }
 function extrasPara(pid, alcance, marca) { return S.cfg.extras.filter(function (x) { return x.alcance === alcance && enPunto('x', x, pid) && x.cliente === miCli() && (alcance !== 'marca' || cliDe(marca) === x.cliente); }); }
 var NOVENTA = ['Tiene stock suficiente', 'Precio alto', 'Sin crédito o efectivo', 'Encargado ausente', 'Prefiere competencia', 'Otro motivo'];
+/* Nombres reservados dentro de los datos adicionales: así suben, se agrandan y esperan sin señal igual que las demás */
+var FOTOP = 'Foto del precio', FOTOC = 'Foto del check-in';
+/* Foto de la fachada al llegar: 'no' se pide, 'op'cional u 'ob'ligatoria */
+function fotoLlegada(c) { return metasCfg(c).fci || 'op'; }
 function vcfg(c) { var v = ((S.cfg || {}).venta || {})[c] || {}; return { motivos: (v.motivos && v.motivos.length ? v.motivos : NOVENTA.slice(0, -1)), monto: v.monto !== false, unid: v.unid !== false, fotos: v.fotos !== false }; }
 var PERM0 = { analitica: true };
 function cInfo(c) { var x = ((S.cfg || {}).cuentas || {})[c] || {}; return { hab: x.hab !== false, perm: Object.assign({}, PERM0, x.perm || {}) }; }
 function cuentaOff(c) { return !!c && !cInfo(c).hab; }
 function perm(k) { if (k === 'excel' || k === 'fotos') return true; var cs = ui.cliente === '*' || !ui.cliente ? S.cfg.clientes.filter(function (c) { return !cuentaOff(c); }) : [ui.cliente]; return cs.some(function (c) { return cInfo(c).perm[k]; }); }
 var MOTIVOS = ['Local cerrado', 'Sin acceso', 'Dirección no encontrada', 'Tiempo insuficiente', 'Otro motivo'];
-var VERSION = '28-dic b71';
+var VERSION = '28-dic b72';
 var KEY = 'demo_v1f';
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -192,6 +196,7 @@ function respondido(o, k) { return !!o && o[k] !== undefined && o[k] !== ''; }
 function faltanDe(d) {
   var f = [], pid0 = ui.pdv;
   if (!d.checked) f.push('check-in');
+  else if (fotoLlegada(miCli()) === 'ob' && !respondido(d.extra, FOTOC)) f.push('foto del check-in');
   if (pid0 !== null && pid0 !== undefined && !pideVenta(pdvById(pid0))) { /* este canal no pide venta */ }
   else if (!d.venta) f.push('si hubo venta');
   else if (d.venta === 'No') {
@@ -277,6 +282,11 @@ function armarRuta() {
   var ids = planDia(yo(), hoy()); S.hechas.concat(Object.keys(S.just).map(pid)).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
   PUNTOS.length = 0; ids.forEach(function (id) { var p = pdvById(id); if (p) PUNTOS.push(Object.assign({}, p, { hora: RP.h[id] || p.hora || '', v: yo() })); });
 }
+function fotosEj(v) {
+  if (!v.fotos.length) return; var h = hash(v.id); v.extra = {}; v.extra[FOTOC] = '@fac';
+  if (h % 5 < 3) v.extra[['Exhibidor instalado', 'Vitrina', 'Material de la marca'][h % 3]] = '@ej';
+  Object.keys(v.marcas).forEach(function (k) { var m = v.marcas[k]; if (m.pa) { m.extra = {}; m.extra[FOTOP] = '@pre' + m.precio; } });
+}
 var SEEDV = (function () {
   var out = [], s = 7;
   var rnd = function () { s = (s * 9301 + 49297) % 233280; return s / 233280; };
@@ -291,11 +301,11 @@ var SEEDV = (function () {
     });
     var venta = rnd() < 0.55 ? 'Sí' : 'No';
     var nv = venta === 'No' ? [NOVENTA[Math.floor(rnd() * 5)]] : [];
-    out.push(Object.assign(base, { dur: 12 + Math.floor(rnd() * 16), venta: venta, monto: venta === 'Sí' ? 80 + Math.floor(rnd() * 360) : '', unidades: venta === 'Sí' ? 4 + Math.floor(rnd() * 24) : '', nv: nv, otro: '', marcas: mm, fotos: rnd() < 0.8 ? ['@ej', '@ej', '@ej'] : [] })); ejemploCanal(out[out.length - 1], p);
+    out.push(Object.assign(base, { dur: 12 + Math.floor(rnd() * 16), venta: venta, monto: venta === 'Sí' ? 80 + Math.floor(rnd() * 360) : '', unidades: venta === 'Sí' ? 4 + Math.floor(rnd() * 24) : '', nv: nv, otro: '', marcas: mm, fotos: rnd() < 0.8 ? ['@ej', '@ej', '@ej'] : [] })); ejemploCanal(out[out.length - 1], p); fotosEj(out[out.length - 1]);
   });
   return out;
 })();
-[[3, 'Local cerrado'], [9, 'Sin acceso']].forEach(function (x) { var v = SEEDV[x[0]]; if (!v) return; v.estado = 'no'; v.motivo = x[1]; v.marcas = {}; v.fotos = []; v.venta = ''; v.nv = []; v.dur = 0; });
+[[3, 'Local cerrado'], [9, 'Sin acceso']].forEach(function (x) { var v = SEEDV[x[0]]; if (!v) return; v.estado = 'no'; v.motivo = x[1]; v.marcas = {}; v.fotos = []; delete v.extra; v.venta = ''; v.nv = []; v.dur = 0; });
 function atendida(v) { return v.estado !== 'no'; }
 function visitasTodas() { return conUbic(CLOUD ? Nube.vis : SEEDV.concat(S.visitas).filter(function (v) { return cliV(v.vend); })); }
 /* El primer check-in de una tienda sin ubicación no se pudo comparar: se compara recién cuando se confirma */
@@ -343,18 +353,19 @@ function gpsTxt(v) {
   if (v.gps) return ' · check-in ' + (v.fuera ? '<b class="err">fuera de rango</b>' : 'en rango') + ' (a ' + v.dist + ' m, ±' + v.gps.acc + ' m) <a href="https://www.google.com/maps?q=' + v.gps.lat + ',' + v.gps.lng + '" target="_blank" rel="noopener">ver en mapa</a>';
   return v.simulado ? ' · ubicación simulada' : '';
 }
-function esFoto(x) { return typeof x === 'string' && (x.indexOf('data:image') === 0 || x.indexOf('/storage/v1/object/sign/') > 0); }
-function xval(x) { return esFoto(x) ? '<span class="th" style="display:inline-block;width:56px;height:56px;vertical-align:middle"><img alt="Foto del dato adicional" src="' + x + '"></span>' : '<b>' + esc(x) + '</b>'; }
+function esMuestra(x) { return !CLOUD && /^@(ej|fac|pre[\d.]*)$/.test(x); }
+function esFoto(x) { return typeof x === 'string' && (esMuestra(x) || x.indexOf('data:image') === 0 || x.indexOf('/storage/v1/object/sign/') > 0); }
+function xval(x) { return esFoto(x) ? '<span class="th" style="display:inline-block;width:56px;height:56px;vertical-align:middle"><img alt="Foto del dato adicional" src="' + (esMuestra(x) ? muestra(x, '1') : x) + '"></span>' : '<b>' + esc(x) + '</b>'; }
 function xsTxt(v) {
   var xs = [];
-  Object.keys(v.extra || {}).forEach(function (n) { xs.push(kn(n) + ': ' + (esFoto(v.extra[n]) ? '(foto)' : v.extra[n])); });
+  Object.keys(v.extra || {}).forEach(function (n) { if (n !== FOTOC) xs.push(kn(n) + ': ' + (esFoto(v.extra[n]) ? '(foto)' : v.extra[n])); });
   Object.keys(v.marcas).forEach(function (k) { Object.keys(v.marcas[k].extra || {}).forEach(function (n) { xs.push(k + ' · ' + kn(n) + ': ' + (esFoto(v.marcas[k].extra[n]) ? '(foto)' : v.marcas[k].extra[n])); }); });
   return xs;
 }
 function fotosExtra(v) {
-  var r = [];
-  Object.keys(v.extra || {}).forEach(function (n) { if (esFoto(v.extra[n]) || (v.xfull || {})[n]) r.push({ f: v.extra[n], n: kn(n), ruta: (v.xfull || {})[n] }); });
-  Object.keys(v.marcas).forEach(function (k) { Object.keys(v.marcas[k].extra || {}).forEach(function (n) { if (esFoto(v.marcas[k].extra[n]) || (v.marcas[k].xfull || {})[n]) r.push({ f: v.marcas[k].extra[n], n: k + ' · ' + kn(n), ruta: (v.marcas[k].xfull || {})[n] }); }); });
+  var r = [], preg = function (n) { return n.replace(/ \(foto\)$/, '').replace(/@[^@]*$/, ''); };
+  Object.keys(v.extra || {}).forEach(function (n) { if (esFoto(v.extra[n]) || (v.xfull || {})[n]) r.push({ t: n === FOTOC ? 'check' : 'form', f: v.extra[n], n: n === FOTOC ? 'Check-in' : preg(n), q: n === FOTOC ? '' : preg(n), ruta: (v.xfull || {})[n] }); });
+  Object.keys(v.marcas).forEach(function (k) { Object.keys(v.marcas[k].extra || {}).forEach(function (n) { if (esFoto(v.marcas[k].extra[n]) || (v.marcas[k].xfull || {})[n]) r.push({ t: n === FOTOP ? 'precio' : 'form', k: k, f: v.marcas[k].extra[n], n: k + ' · ' + preg(n), q: n === FOTOP ? '' : preg(n), ruta: (v.marcas[k].xfull || {})[n] }); }); });
   return r;
 }
 var FOTO_PX = 720, FOTO_Q = 0.72, FOTO_BIG = 1600, FOTO_BQ = 0.8;
@@ -442,13 +453,13 @@ function xctl(x, val, c) {
   }
   if (x.tipo === 'Foto') {
     return '<div class="thumbs">' + (esFoto(val) ? '<div class="th"><img alt="Foto de ' + n + '" src="' + val + '"><button class="x" data-act="xdel" data-c="' + c + '" data-n="' + n + '" aria-label="Quitar foto de ' + n + '">×</button></div>' : '') +
-      '<label class="slot add">' + (esFoto(val) ? 'Cambiar' : '+ Foto') + '<input type="file" accept="image/*" hidden class="xfoto" data-c="' + c + '" data-n="' + n + '"></label></div>';
+      '<label class="slot add">' + (esFoto(val) ? 'Cambiar' : '+ Foto') + '<input type="file" accept="image/*"' + (x.cam ? ' capture="environment"' : '') + ' hidden class="xfoto" data-c="' + c + '" data-n="' + n + '"></label></div>';
   }
   return '<input class="txt xin" style="width:140px" data-c="' + c + '" data-n="' + n + '" ' + (x.tipo === 'Número' ? 'inputmode="decimal"' : '') + ' maxlength="80" value="' + esc(val || '') + '" aria-label="' + n + '">';
 }
 function xsOf(v) {
   var xs = [];
-  Object.keys(v.extra || {}).forEach(function (n) { xs.push(esc(kn(n)) + ': ' + xval(v.extra[n])); });
+  Object.keys(v.extra || {}).forEach(function (n) { if (n !== FOTOC) xs.push(esc(kn(n)) + ': ' + xval(v.extra[n])); });
   Object.keys(v.marcas).forEach(function (k) { Object.keys(v.marcas[k].extra || {}).forEach(function (n) { xs.push(esc(k) + ' · ' + esc(kn(n)) + ': ' + xval(v.marcas[k].extra[n])); }); });
   return xs;
 }
@@ -494,7 +505,6 @@ function preguntasMarca(p, k, m, u) {
   if (m.disp === 'No hay') return F.disp();
   return M.on.map(function (x) { return F[x] ? F[x]() : ''; }).join('');
 }
-var FOTOP = 'Foto del precio';
 /* La diferencia que tenía en la visita anterior; 0 si estaba igual o no se sabe */
 function precioAntes(p, k) { var u = ultimo(p.id, k); return u.sin || u.pa === 'Corregido' ? 0 : difFuera(medirPto(p), k, u.precio); }
 function difFuera(M, k, precio) { return difPrecio(M, k, precio) || 0; }
@@ -542,7 +552,8 @@ function fichaView() {
     ? motivoBox('just', MOTIVOS, 'Motivo por el que no pudiste visitar')
     : '<button class="btn g" data-act="justificar">No pude visitar: justificar</button>';
   var objs = objetivosHtml(ui.pdv), boxObj = objs ? '<div class="box"><span class="lbl">Objetivos de la visita</span>' + objs + '</div>' : '';
-  var boxCheck = '<div class="box"><span class="lbl">Check-in</span>' + checkin + '</div>';
+  var fll = fotoLlegada(miCli()), faltaFll = fll === 'ob' && !respondido(d.extra, FOTOC);
+  var boxCheck = '<div class="box"><span class="lbl">Check-in</span>' + checkin + (d.checked && fll !== 'no' ? '<div class="q-row" style="margin-top:12px"><span>Foto de la fachada' + (fll === 'ob' ? ' <span class="err" style="font-size:12px">· obligatoria</span>' : ' <span class="gris">· opcional</span>') + '</span>' + xctl({ n: FOTOC, tipo: 'Foto', cam: 1 }, (d.extra || {})[FOTOC], 'v') + '</div>' : '') + '</div>';
   var boxFotos = (xvF.length ? '<div class="box"><span class="lbl">Fotos solicitadas</span>' + xvFhtml + '</div>' : '') + '<div class="box"><span class="lbl">' + (xvF.length ? 'Otras fotos de la visita' : 'Fotos de la visita') + ' (' + d.fotos.length + ')</span><div class="thumbs">' +
       d.fotos.map(function (f, i) { return '<div class="th"><img alt="Foto ' + (i + 1) + '" src="' + f + '"><button class="x" data-act="delfoto" data-i="' + i + '" aria-label="Quitar foto ' + (i + 1) + '">×</button></div>'; }).join('') +
       '<label class="slot add">+ Foto<input type="file" accept="image/*" capture="environment" hidden id="foto"></label></div>' +
@@ -566,13 +577,13 @@ function fichaView() {
   var nxv = xvO, nxr = nxv.filter(function (x) { return d.extra && d.extra[x.n + '@' + x.cliente] !== undefined; }).length;
   var nfx = xvF.filter(function (x) { return d.extra && d.extra[x.n + '@' + x.cliente] !== undefined; }).length, nfs = nfx + d.fotos.length;
   var fmarca = Object.keys(d.marcas || {}).some(function (k) { return !marcaOk(d, k); }) || faltan.some(function (f) { return /\(.+\)$/.test(f); });
-  var fk = { checkin: !d.checked, venta: faltan.some(function (f) { return /venta|motivo/.test(f); }), rele: fmarca, enc: faltan.some(function (f) { return !/venta|motivo|check-in|\(.+\)$/.test(f); }) };
+  var fk = { checkin: !d.checked || faltaFll, venta: faltan.some(function (f) { return /venta|motivo/.test(f); }), rele: fmarca, enc: faltan.some(function (f) { return !/venta|motivo|check-in|\(.+\)$/.test(f); }) };
   var tile = function (sec, ic, titulo, est, hecho) {
     var rojo = !!fk[sec];
     return '<button class="tile' + (hecho && !rojo ? ' ok' : '') + (rojo ? ' falta' : '') + '" data-act="sec" data-s="' + sec + '">' + ic + '<b>' + titulo + '</b><span>' + (rojo ? '⚠ Falta · ' : '') + est + '</span></button>';
   };
   var tiles = '<div class="tiles">' +
-    tile('checkin', ICO.checkin, 'Check-in', d.checked ? (d.fuera ? 'Fuera de rango' : 'Hecho ✓') : 'Pendiente', d.checked) +
+    tile('checkin', ICO.checkin, 'Check-in', d.checked ? (faltaFll ? 'foto de la fachada' : d.fuera ? 'Fuera de rango' : 'Hecho ✓') : 'Pendiente', d.checked) +
     (VC.fotos || xvF.length ? tile('fotos', ICO.fotos, 'Foto de visita', nfs ? (xvF.length ? nfx + ' de ' + xvF.length + ' solicitadas' + (d.fotos.length ? ' + ' + d.fotos.length + ' libres' : '') : d.fotos.length + (d.fotos.length === 1 ? ' foto ✓' : ' fotos ✓')) : (xvF.length ? '0 de ' + xvF.length + ' solicitadas' : 'Opcional'), nfs > 0) : '') +
     (!pideMarcas(p) ? '' : tile('rele', ICO.rele, 'Relevamiento', nm.length ? nok + ' de ' + nm.length + ' marcas' + (nok ? ' ✓' : '') : 'Sin marcas', nok > 0)) +
     (xv ? tile('enc', ICO.enc, 'Encuestas', nxr + ' de ' + nxv.length + ' respondidas', nxr > 0) : '') +
@@ -693,7 +704,15 @@ function gondola(sem) {
   });
   return GOND[sem] = 'data:image/svg+xml,' + encodeURIComponent(o + '</svg>');
 }
-function fotoTile(f, ruta, sem) { return f === '@ej' ? '<img alt="Foto de ejemplo" data-foto="1" loading="lazy" src="' + gondola(sem || '1') + '">' : '<img alt="Foto de la visita" data-foto="1" loading="lazy"' + (ruta ? ' data-ruta="' + esc(ruta) + '"' : '') + ' src="' + f + '">'; }
+/* Fotos de ejemplo: góndola, fachada y cartel de precio */
+function muestra(f, sem) {
+  if (f === '@ej') return gondola(sem || '1');
+  var c = ['#0E7490', '#9A3412', '#166534', '#3730A3', '#9D174D'][hash(sem || '1') % 5], o = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 160 120">';
+  o += f === '@fac' ? '<rect width="160" height="120" fill="#CBD5E1"/><rect y="98" width="160" height="22" fill="#94A3B8"/><rect x="14" y="22" width="132" height="76" fill="#F1F5F9"/><rect x="14" y="22" width="132" height="20" fill="' + c + '"/><rect x="52" y="29" width="56" height="6" rx="3" fill="#fff"/><rect x="24" y="52" width="54" height="34" fill="#93C5FD"/><rect x="94" y="52" width="34" height="46" fill="#475569"/>'
+    : '<rect width="160" height="120" fill="#E2E8F0"/><rect x="20" y="14" width="24" height="58" fill="' + c + '"/><rect x="50" y="14" width="24" height="58" fill="' + c + '"/><rect x="80" y="14" width="24" height="58" fill="' + c + '"/><rect x="110" y="14" width="24" height="58" fill="' + c + '"/><rect y="72" width="160" height="48" fill="#64748B"/><rect x="42" y="78" width="76" height="34" rx="3" fill="#FEF08A"/><text x="80" y="101" text-anchor="middle" font-size="17" font-weight="700" fill="#0F172A" font-family="sans-serif">S/ ' + f.slice(4) + '</text>';
+  return 'data:image/svg+xml,' + encodeURIComponent(o + '</svg>');
+}
+function fotoTile(f, ruta, sem) { return esMuestra(f) ? '<img alt="Foto de ejemplo" data-foto="1" loading="lazy" src="' + muestra(f, sem) + '">' : '<img alt="Foto de la visita" data-foto="1" loading="lazy"' + (ruta ? ' data-ruta="' + esc(ruta) + '"' : '') + ' src="' + f + '">'; }
 function abrirFoto(src, ruta) {
   var o = document.createElement('div'); o.id = 'lb'; o.className = 'lb';
   o.innerHTML = '<button class="lbx" data-lbx="1" aria-label="Cerrar">Cerrar ✕</button><img alt="Foto ampliada" src="' + src + '"><span class="note lbn">' + (ruta ? 'Cargando la foto en calidad completa…' : '') + '</span>';
@@ -1563,10 +1582,23 @@ function dibujarMapa() {
   MVISTA = vista; MDATOS = datos;
 }
 
-/* Todas las fotos de una visita: las de la visita y las que pidió el gerente */
+var FTIPOS = [['check', 'Check-in'], ['visita', 'Visita'], ['precio', 'Precio'], ['form', 'Formularios']];
+/* Todas las fotos de una visita, ordenadas por tipo. Sin firmar (descarga por fechas) solo se conoce la ruta */
 function fotosDe(v) {
-  return (v.fotos || []).map(function (f, i) { return { f: f, ruta: v.fotosFull && v.fotosFull[i], n: '' }; }).concat(fotosExtra(v));
+  var x = fotosExtra(v), de = function (t) { return x.filter(function (y) { return y.t === t; }); }, fs = v.fotos || [];
+  if (v.nf && !fs.length) fs = v.fotosFull.map(function () { return ''; });
+  return de('check').concat(fs.map(function (f, i) { return { t: 'visita', f: f, ruta: v.fotosFull && v.fotosFull[i], n: '' }; }), de('precio'), de('form'));
 }
+/* Con un tipo elegido, una por foto: {v, i: posición en su visita, x} */
+function fotosTipo(vs, t, q) {
+  var r = []; vs.forEach(function (v) { fotosDe(v).forEach(function (x, i) { if (x.t === t && (!q || x.q === q)) r.push({ v: v, i: i, x: x }); }); }); return r;
+}
+/* Al abrir una visita se muestra primero la foto de la visita, no la fachada */
+function fotoAbierta(v, fs) {
+  if (String(v.id) === String(ui.ffsel) && ui.ffi >= 0) return Math.min(ui.ffi, fs.length - 1);
+  for (var i = 0; i < fs.length; i++) if (fs[i].t === 'visita') return i; return 0;
+}
+function precioFoto(v, x) { var p = (v.marcas[x.k] || {}).precio; return x.k + (p ? ' · S/\u00a0' + Number(p).toFixed(2) : ''); }
 var ORDEN = [['quiebre', 'Quiebres primero'], ['hora', 'Más recientes'], ['tienda', 'Tienda (A a Z)'], ['vend', 'Asesor']];
 function visitasConFotos() {
   var t = (ui.fq || '').trim().toLowerCase(), o = ui.fo || 'quiebre', nom = function (v) { return pdvById(v.pdv).name; };
@@ -1575,32 +1607,52 @@ function visitasConFotos() {
     return (o === 'quiebre' ? a.q - b.q : o === 'tienda' ? a.n.localeCompare(b.n, 'es') : o === 'vend' ? a.v.vend.localeCompare(b.v.vend, 'es') : 0) || a.i - b.i;
   }).map(function (x) { return x.v; });
 }
-function fichaFotos(v, vs) {
-  var p = pdvById(v.pdv), fs = fotosDe(v), i = Math.min(ui.ffi || 0, fs.length - 1), pos = vs.indexOf(v), ult = pos === vs.length - 1 && i === fs.length - 1;
+function fichaFotos(v, i, ant, sig, solo) {
+  var p = pdvById(v.pdv), fs = fotosDe(v), a = fs[i], del = fs.filter(function (x) { return x.t === a.t; });
   var ms = kk(v).map(function (k) { var m = v.marcas[k]; return '<div><span>' + esc(k) + (m.precio ? '<span class="note"> · S/\u00a0' + esc(m.precio) + '</span>' : '') + detMarca(m) + '</span><span>' + pillsMarca(v, k) + '</span></div>'; }).join('');
   var venta = v.venta === 'Sí' ? (v.monto ? soles(v.monto) : 'Con venta') : 'Sin venta' + (v.nv && v.nv.length ? ': ' + v.nv.concat(v.otro ? [v.otro] : []).join(', ') : '');
-  return '<div class="box ffi"><button class="back" data-ffsel="">‹ Todas las tiendas</button><div class="bf">' + fotoTile(fs[i].f, fs[i].ruta, v.id + '_' + i) +
-    (pos || i ? '<button class="nv l" data-ffpaso="-1" aria-label="Foto anterior">‹</button>' : '') + (ult ? '' : '<button class="nv r" data-ffpaso="1" aria-label="Foto siguiente">›</button>') + '<span class="bfn">' + (fs[i].n ? esc(fs[i].n) + ' · ' : '') + (i + 1) + ' de ' + fs.length + '</span></div>' +
-    (fs.length > 1 ? '<div class="tir">' + fs.map(function (x, k) { return '<button data-ffi="' + k + '"' + (k === i ? ' class="on"' : '') + ' aria-label="Foto ' + (k + 1) + '">' + fotoTile(x.f, x.ruta, v.id + '_' + k).replace(' data-foto="1"', '') + '</button>'; }).join('') + '</div>' : '') +
+  var rot = a.t === 'form' ? a.n : a.t === 'precio' ? 'Precio · ' + precioFoto(v, a) : FTIPOS.filter(function (x) { return x[0] === a.t; })[0][1] + (del.length > 1 ? ' · ' + (del.indexOf(a) + 1) + ' de ' + del.length : '');
+  var gr = solo || fs.length < 2 ? '' : '<div class="gtp">' + FTIPOS.map(function (t) {
+    var l = fs.filter(function (x) { return x.t === t[0]; }); if (!l.length) return '';
+    return '<h4>' + t[1] + ' <span>' + (t[0] === 'form' ? esc(uniq(l.map(function (x) { return x.q; })).join(', ')) : l.length) + '</span></h4><div class="tir">' + l.map(function (x, n) { var k = fs.indexOf(x); return '<button data-ffi="' + k + '" data-ffv="' + esc(String(v.id)) + '"' + (k === i ? ' class="on"' : '') + ' aria-label="' + esc(x.n || t[1] + ' ' + (n + 1)) + '">' + fotoTile(x.f, x.ruta, v.id + '_' + k).replace(' data-foto="1"', '') + '</button>'; }).join('') + '</div>';
+  }).join('') + '</div>';
+  return '<div class="box ffi"><button class="back" data-ffsel="">‹ ' + (solo ? 'Todas las fotos' : 'Todas las tiendas') + '</button><div class="bf">' + fotoTile(a.f, a.ruta, v.id + '_' + i) +
+    (ant ? '<button class="nv l" data-ffpaso="-1" aria-label="Foto anterior">‹</button>' : '') + (sig ? '<button class="nv r" data-ffpaso="1" aria-label="Foto siguiente">›</button>' : '') + '<span class="bfn">' + esc(rot) + '</span></div>' + gr +
     '<div class="fic"><h2>' + esc(p.name) + '</h2><span class="note">' + esc(v.vend) + ' · ' + fechaTxt(v.ts) + ', ' + hhmm(v.ts) + ' · ' + esc(p.distrito) + '</span><div class="dt">' + ms + (v.venta ? '<div><span>Venta</span><b>' + esc(venta) + '</b></div>' : '') + '</div>' + (v.comentario ? '<p>' + esc(v.comentario) + '</p>' : '') +
     '<button class="btn g" data-act="vervisita" data-id="' + esc(String(v.id)) + '">Ver visita completa</button></div></div>';
 }
 function panelFotos() {
-  var vs = visitasConFotos(), total = vs.reduce(function (s, v) { return s + fotosDe(v).length; }, 0), tope = ui.fmas || 60;
-  var act = vs.filter(function (v) { return String(v.id) === String(ui.ffsel); })[0], v = act || vs[0], porV = ui.fo === 'vend', prev = null, varios = periodoAct() !== 'hoy';
+  var vs = visitasConFotos(), tope = ui.fmas || 60, porV = ui.fo === 'vend', prev = null, varios = periodoAct() !== 'hoy', ft = ui.ft || '', cu = { check: 0, visita: 0, precio: 0, form: 0 }, total = 0, preg = [];
+  vs.forEach(function (v) { fotosDe(v).forEach(function (x) { cu[x.t]++; total++; if (x.q && preg.indexOf(x.q) < 0) preg.push(x.q); }); });
+  if (ui.fpq && preg.indexOf(ui.fpq) < 0) ui.fpq = '';
   var bar = '<label class="fbu"><input id="fq" class="txt" type="search" placeholder="Buscar tienda" aria-label="Buscar tienda" autocomplete="off" value="' + esc(ui.fq || '') + '"></label>' +
     '<label class="fsel"><span>Asesor</span><select data-f="vend"><option value="">Todos</option>' + vendsF().map(function (x) { return '<option' + (ui.f.vend === x.n ? ' selected' : '') + '>' + esc(x.n) + '</option>'; }).join('') + '</select></label>' +
     '<label class="fsel"><span>Ordenar por</span><select data-rv="fo">' + ORDEN.map(function (x) { return '<option value="' + x[0] + '"' + ((ui.fo || 'quiebre') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>';
-  var cab = '<div class="ff-c"><b>' + plural(vs.length, 'visita', 'visitas') + '</b><span class="note">' + plural(total, 'foto', 'fotos') + '</span>' + (total ? '<button class="btn g" data-act="zipfotos"' + (ui.zip ? ' disabled' : '') + '>' + (ui.zip ? 'Preparando…' : 'Descargar') + '</button>' : '') + '</div>';
-  var min = vs.slice(0, tope).map(function (x) {
-    var q = conQuiebre(x).length, g = porV && x.vend !== prev ? '<h3>' + esc(x.vend) + '</h3>' : ''; prev = x.vend;
-    return g + '<button class="mt' + (x === v ? ' on' : '') + (x === act ? ' act' : '') + '" data-ffsel="' + esc(String(x.id)) + '"><span class="mf">' + fotoTile(fotosDe(x)[0].f, '', x.id + '_0').replace(' data-foto="1"', '') + (q ? '<span class="est ma">Quiebre</span>' : '') + '</span><b>' + esc(pdvById(x.pdv).name) + '</b><span class="note">' + esc((porV ? '' : x.vend + ' · ') + (varios ? fechaTxt(x.ts) : hhmm(x.ts))) + '</span></button>';
+  if (!vs.length) return filtros(false, bar) + '<div class="box empty"><b>No hay fotos con estos filtros.</b>Prueba con 7 días o quita algún filtro.</div>';
+  var chips = '<div class="cnh tpc">' + [['', 'Todas']].concat(FTIPOS).map(function (t) { return '<button data-ftipo="' + t[0] + '"' + (ft === t[0] ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + t[1] + ' <span>' + (t[0] ? cu[t[0]] : total) + '</span></button>'; }).join('') + '</div>';
+  /* it: {v, i, x}. Con "Todas" es una por visita; con un tipo, una por foto */
+  var it = ft ? fotosTipo(vs, ft, ft === 'form' ? ui.fpq : '') : vs.map(function (v) { var fs = fotosDe(v), i = fotoAbierta(v, fs); return { v: v, i: i, x: fs[0] }; });
+  var esta = function (o) { return String(o.v.id) === String(ui.ffsel) && (!ft || o.i === ui.ffi); }, act = it.filter(esta)[0], a = act || it[0], pos = it.indexOf(a);
+  var cab = '<div class="ff-c">' + (ft ? (ft === 'form' && preg.length > 1 ? '<select class="txt" data-rv="fpq" aria-label="Pregunta">' + opc(preg.sort(function (x, y) { return x.localeCompare(y, 'es'); }), ui.fpq || '', 'Todas las preguntas') + '</select><span class="note">' + plural(it.length, 'foto', 'fotos') + '</span>' : '<b>' + plural(it.length, 'foto', 'fotos') + '</b>') : '<b>' + plural(vs.length, 'visita', 'visitas') + '</b><span class="note">' + plural(total, 'foto', 'fotos') + '</span>') +
+    (it.length ? '<button class="btn g" data-act="zipfotos"' + (ui.zip ? ' disabled' : '') + '>' + (ui.zip ? 'Preparando…' : 'Descargar') + '</button>' : '') + '</div>';
+  if (!a) return filtros(false, bar) + chips + '<div class="box empty"><b>No hay fotos de este tipo.</b>Prueba con 7 días o quita algún filtro.</div>';
+  var min = it.slice(0, tope).map(function (o) {
+    var v = o.v, q = !ft && conQuiebre(v).length, g = porV && v.vend !== prev ? '<h3>' + esc(v.vend) + '</h3>' : '', tda = pdvById(v.pdv).name, cuando = varios ? fechaTxt(v.ts) : hhmm(v.ts); prev = v.vend;
+    var tx = ft === 'form' ? [o.x.n, tda, v.vend] : ft === 'precio' ? [precioFoto(v, o.x), tda, v.vend] : [tda, porV ? '' : v.vend, cuando], k = ft ? o.i : fotosDe(v).map(function (x) { return x.t; }).indexOf('visita'); if (k < 0) k = 0;
+    return g + '<button class="mt' + (o === a ? ' on' : '') + (o === act ? ' act' : '') + '" data-ffsel="' + esc(String(v.id)) + '" data-ffk="' + k + '"><span class="mf">' + fotoTile(fotosDe(v)[k].f, '', v.id + '_' + k).replace(' data-foto="1"', '') + (q ? '<span class="est ma">Quiebre</span>' : '') + '</span><b>' + esc(tx[0]) + '</b><span class="note">' + esc(tx.slice(1).filter(Boolean).join(' · ')) + '</span></button>';
   }).join('');
-  return filtros(false, bar) + (v ? '<div class="ff' + (act ? ' abierta' : '') + '"><div class="fl">' + cab + '<div class="mts">' + min + '</div>' + (vs.length > tope ? '<button class="btn g" style="margin-top:14px" data-act="fmas">Cargar más (' + (vs.length - tope) + ')</button>' : '') + '</div>' + fichaFotos(v, vs) + '</div>' : '<div class="box empty"><b>No hay fotos con estos filtros.</b>Prueba con 7 días o quita algún filtro.</div>');
+  var ult = pos === it.length - 1;
+  return filtros(false, bar) + chips + '<div class="ff' + (act ? ' abierta' : '') + '"><div class="fl">' + cab + '<div class="mts">' + min + '</div>' + (it.length > tope ? '<button class="btn g" style="margin-top:14px" data-act="fmas">Cargar más (' + (it.length - tope) + ')</button>' : '') + '</div>' +
+    fichaFotos(a.v, a.i, pos > 0 || (!ft && a.i > 0), !ult || (!ft && a.i < fotosDe(a.v).length - 1), !!ft) + '</div>';
 }
 function pasoFoto(d) {
-  var vs = visitasConFotos(), v = vs.filter(function (x) { return String(x.id) === String(ui.ffsel); })[0] || vs[0]; if (!v) return;
-  var i = Math.min(ui.ffi || 0, fotosDe(v).length - 1) + d, p = vs.indexOf(v);
+  var vs = visitasConFotos();
+  if (ui.ft) {
+    var l = fotosTipo(vs, ui.ft, ui.ft === 'form' ? ui.fpq : ''), n = 0; l.forEach(function (o, k) { if (String(o.v.id) === String(ui.ffsel) && o.i === ui.ffi) n = k; });
+    if (!l[n + d]) return; ui.ffsel = l[n + d].v.id; ui.ffi = l[n + d].i; render(); return;
+  }
+  var v = vs.filter(function (x) { return String(x.id) === String(ui.ffsel); })[0] || vs[0]; if (!v) return;
+  var i = fotoAbierta(v, fotosDe(v)) + d, p = vs.indexOf(v);
   if (i < 0) { if (!p) return; v = vs[p - 1]; i = fotosDe(v).length - 1; } else if (i >= fotosDe(v).length) { if (p === vs.length - 1) return; v = vs[p + 1]; i = 0; }
   ui.ffsel = v.id; ui.ffi = i; render();
 }
@@ -1646,7 +1698,7 @@ function ventaBox() {
   return cs.map(function (c) {
     var ci = S.cfg.clientes.indexOf(c), v = vcfg(c);
     return (cs.length > 1 ? '<div class="note" style="margin-top:8px"><b>' + esc(c) + '</b></div>' : '') +
-      [['vmon_', v.monto, 'Pedir monto vendido (S/)'], ['vuni_', v.unid, 'Pedir unidades vendidas'], ['vfot_', v.fotos, 'Pedir fotos de la visita']].map(function (x) { return '<label class="sw"><span>' + x[2] + '</span><input class="tg" type="checkbox" id="' + x[0] + ci + '"' + (x[1] ? ' checked' : '') + '></label>'; }).join('') +
+      [['vmon_', v.monto, 'Pedir monto vendido (S/)'], ['vuni_', v.unid, 'Pedir unidades vendidas'], ['vfot_', v.fotos, 'Pedir fotos de la visita'], ['vfci_', fotoLlegada(c) !== 'no', 'Pedir foto de la fachada en el check-in'], ['vfco_', fotoLlegada(c) === 'ob', 'La foto de la fachada es obligatoria']].map(function (x) { return '<label class="sw"><span>' + x[2] + '</span><input class="tg" type="checkbox" id="' + x[0] + ci + '"' + (x[1] ? ' checked' : '') + '></label>'; }).join('') +
       '<label for="vtxt_' + ci + '" style="display:block;margin:20px 0 8px"><b style="font-weight:600">Motivos de no venta</b><br><span class="note">Uno por línea. "Otro motivo" se agrega solo.</span></label>' +
       '<textarea id="vtxt_' + ci + '" class="txt" rows="' + Math.max(4, v.motivos.length + 1) + '">' + esc(v.motivos.join('\n')) + '</textarea>' +
       '<div class="fsv"><button class="btn" data-act="ventasave" data-c="' + esc(c) + '">Guardar</button></div>';
@@ -2275,13 +2327,17 @@ document.addEventListener('click', function (e) {
   if (ft) { abrirFoto(ft.getAttribute('src'), ft.dataset.ruta); return; }
   var t = e.target.closest('[data-tab]');
   if (t) { ui.tab = t.dataset.tab; render(); return; }
+  var dxt = e.target.closest('[data-dxt]');
+  if (dxt) { var xt = dx().ft; xt[dxt.dataset.dxt] = xt[dxt.dataset.dxt] ? 0 : 1; render(); return; }
+  var fti = e.target.closest('[data-ftipo]');
+  if (fti) { ui.ft = fti.dataset.ftipo; ui.fpq = ''; ui.ffsel = ''; ui.fmas = 0; render(); return; }
   var ff = e.target.closest('[data-ffsel],[data-ffi],[data-ffpaso]');
   if (ff) {
     if (ff.dataset.ffpaso) { pasoFoto(Number(ff.dataset.ffpaso)); return; }
-    if (ff.dataset.ffi !== undefined) { ui.ffi = Number(ff.dataset.ffi); render(); return; }
+    if (ff.dataset.ffi !== undefined) { ui.ffsel = ff.dataset.ffv; ui.ffi = Number(ff.dataset.ffi); render(); return; }
     /* En el celular la ficha ocupa la pantalla: al volver se recupera el punto de la lista */
     var movil = window.innerWidth <= 700, abre = !!ff.dataset.ffsel, vuelve = ui.ffy || 0; if (movil && abre) ui.ffy = window.scrollY;
-    ui.ffsel = ff.dataset.ffsel; ui.ffi = 0; render(); if (movil) window.scrollTo(0, abre ? 0 : vuelve); return;
+    ui.ffsel = ff.dataset.ffsel; ui.ffi = Number(ff.dataset.ffk || 0); render(); if (movil) window.scrollTo(0, abre ? 0 : vuelve); return;
   }
   var mc = e.target.closest('[data-mtab]');
   if (mc) { if (salirSeccion()) { ui.mtab = mc.dataset.mtab; ui.ed = null; ui.nxOpen = false; ui.q = ''; render(); } return; }
@@ -2289,7 +2345,7 @@ document.addEventListener('click', function (e) {
   var fs = e.target.closest('[data-fsec]');
   if ((gt || fs) && !salirSeccion()) return;
   if (fs) { ui.fsec = fs.dataset.fsec; ui.mcn = undefined; ui.mamx = 0; ui.te = null; ui.cq = null; if (!ui.impb) { ui.imp = null; ui.chg = null; } ui.mapag = false; ui.ed = null; ui.q = ''; ui.nxOpen = false; ui.canf = ''; ui.canq = ''; ui.canm = 0; render(); window.scrollTo(0, 0); return; }
-  if (gt) { ui.fsec = ''; ui.mcn = undefined; ui.ffsel = ''; ui.fmas = 0; if (ui.gtab === 'ruta' && gt.dataset.gtab === 'ruta') ui.rv = ''; ui.gtab = gt.dataset.gtab; ui.sel = null; ui.kx = null; ui.cq = null; ui.av = ''; if (!ui.impb) ui.chg = null; render(); return; }
+  if (gt) { ui.fsec = ''; ui.mcn = undefined; ui.ffsel = ''; ui.ft = ''; ui.fpq = ''; ui.fmas = 0; if (ui.gtab === 'ruta' && gt.dataset.gtab === 'ruta') ui.rv = ''; ui.gtab = gt.dataset.gtab; ui.sel = null; ui.kx = null; ui.cq = null; ui.av = ''; if (!ui.impb) ui.chg = null; render(); return; }
   var b = e.target.closest('[data-act]'); if (!b) return;
   var a = b.dataset.act, d = ui.draft;
   if (a !== 'mcback') ui.avisado = false;
@@ -2463,7 +2519,8 @@ document.addEventListener('click', function (e) {
     if (!mot.length) { toast('Escribe al menos un motivo'); return; }
     S.cfg.venta = S.cfg.venta || {};
     S.cfg.venta[cv] = { motivos: mot, monto: !!document.getElementById('vmon_' + vi).checked, unid: !!document.getElementById('vuni_' + vi).checked, fotos: !!document.getElementById('vfot_' + vi).checked };
-    save(); toast('Venta guardada');
+    var fci = !document.getElementById('vfci_' + vi).checked ? 'no' : document.getElementById('vfco_' + vi).checked ? 'ob' : 'op', mfc = copia(metasCfg(cv));
+    save(); if (fci !== fotoLlegada(cv)) { mfc.fci = fci; subirMetas(cv, mfc, 'Venta y fotos guardadas'); return; } toast('Venta guardada');
   }
   else if (a === 'expt') {
     var it = listaDe(b.dataset.t)[+b.dataset.i], px = pid(b.dataset.p);
@@ -2491,7 +2548,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'rpt') { var pn = MPINES[b.dataset.id]; if (pn) { if (window.innerWidth <= 700) window.scrollTo(0, 0); pn.openPopup(); } else toast('Esta visita no tiene ubicación'); return; }
   else if (a === 'fmas') ui.fmas = (ui.fmas || 60) + 60;
   else if (a === 'vervisita') { ui.gtab = 'visitas'; ui.sel = b.dataset.id; var vv = visitasTodas().filter(function (x) { return String(x.id) === ui.sel; })[0]; if (vv) { ui.vopen = ui.vopen || {}; ui.vopen[vv.vend] = true; } }
-  else if (a === 'zipfotos') { descargarFotos(); }
+  else if (a === 'zipfotos') { var zt = {}; zt[ui.ft] = 1; descargarFotos(null, '', ui.ft ? zt : null, ui.ft === 'form' ? ui.fpq : ''); }
   else if (a === 'refrescar') { Nube.refrescar(); Nube.sincronizar(); toast('Actualizando…'); return; }
   else if (a === 'sincr') { Nube.sincronizar(); toast('Enviando…'); return; }
   if (CLOUD) Nube.cfgSync();
@@ -2588,22 +2645,23 @@ document.addEventListener('input', function (e) {
 });
 
 /* ---------- Descargar datos: el gerente elige la información, las fechas, el canal y el asesor ---------- */
-var DXS = [['vis', 'Visitas', 'Check-in, hora, duración, no visitados y motivo'], ['rel', 'Relevamiento', 'Disponibilidad, góndola, planograma, promociones, exhibición y precio, por marca'], ['ven', 'Ventas', 'Monto y unidades por tienda y asesor'], ['met', 'Avance contra metas', 'Resultado y meta por asesor y por canal'], ['tie', 'Tiendas', 'Código, dirección, ubicación, canal y asesor'], ['fot', 'Fotos', 'Se descargan en un archivo zip']];
+var DXS = [['vis', 'Visitas', 'Check-in, hora, duración, no visitados y motivo'], ['rel', 'Relevamiento', 'Disponibilidad, góndola, planograma, promociones, exhibición y precio, por marca'], ['ven', 'Ventas', 'Monto y unidades por tienda y asesor'], ['met', 'Avance contra metas', 'Resultado y meta por asesor y por canal'], ['tie', 'Tiendas', 'Código, dirección, ubicación, canal y asesor'], ['fot', 'Fotos', 'Un zip con una carpeta por cada tipo']];
 var MAXFOTOS = 300, MAXDIAS = 92;
 function dx() {
-  var x = ui.dx = ui.dx || { a: hoy().slice(0, 8) + '01', b: hoy(), can: '', ase: '', on: { vis: 1, rel: 1, ven: 1 } };
+  var x = ui.dx = ui.dx || { a: hoy().slice(0, 8) + '01', b: hoy(), can: '', ase: '', on: { vis: 1, rel: 1, ven: 1 }, ft: { check: 1, visita: 1, precio: 1, form: 1 } };
   if (x.ase && !vendsF().some(function (v) { return v.n === x.ase; })) x.ase = ''; if (x.can && canalesDx().indexOf(x.can) < 0) x.can = ''; return x;
 }
 function canalesDx() { return uniq(tiendasCta().map(function (p) { return p.cadena; }).filter(Boolean)).sort(function (a, b) { return a.localeCompare(b, 'es'); }); }
 function descargaBox() {
   var x = dx(), xl = DXS.some(function (d) { return d[0] !== 'fot' && x.on[d[0]]; }), oc = ui.dxb || ui.zip, sel = function (k, t, l, todos) { return '<label class="fsel"><span>' + t + '</span><select data-dx="' + k + '">' + opc(l, x[k], todos) + '</select></label>'; }, fe = function (k, t) { return '<label class="fsel"><span>' + t + '</span><input type="date" data-dx="' + k + '" value="' + x[k] + '" max="' + hoy() + '"></label>'; };
   return '<div class="box dxb"><h2>Descargar datos</h2><div class="dxf">' + fe('a', 'Desde') + fe('b', 'Hasta') + sel('can', 'Canal', canalesDx(), 'Todos los canales') + sel('ase', 'Asesor', vendsF().map(function (v) { return v.n; }).sort(function (a, b) { return a.localeCompare(b, 'es'); }), 'Todos los asesores') + '</div><div class="med sinp">' +
-    DXS.map(function (d) { return '<div class="mdr"><label class="mdn" for="dx_' + d[0] + '"><b>' + d[1] + '</b><span class="note">' + d[2] + '</span></label><input class="tg" type="checkbox" id="dx_' + d[0] + '" data-dxs="' + d[0] + '"' + (x.on[d[0]] ? ' checked' : '') + '></div>'; }).join('') +
-    '</div><div class="fsv"><button class="btn" data-act="dxbaja"' + (oc ? ' disabled' : '') + '>' + (oc ? 'Preparando…' : xl || !x.on.fot ? 'Descargar Excel' : 'Descargar fotos') + '</button></div></div>';
+    DXS.map(function (d) { return '<div class="mdr"><label class="mdn" for="dx_' + d[0] + '"><b>' + d[1] + '</b><span class="note">' + d[2] + '</span></label><input class="tg" type="checkbox" id="dx_' + d[0] + '" data-dxs="' + d[0] + '"' + (x.on[d[0]] ? ' checked' : '') + '></div>' + (d[0] === 'fot' && x.on.fot ? '<div class="cnh dxt">' + FTIPOS.map(function (t) { return '<button data-dxt="' + t[0] + '"' + (x.ft[t[0]] ? ' class="on"' : '') + ' aria-pressed="' + !!x.ft[t[0]] + '">' + t[1] + '</button>'; }).join('') + '</div>' : ''); }).join('') +
+    '</div><div class="fsv"><button class="btn" data-act="dxbaja"' + (oc ? ' disabled' : '') + '>' + (oc ? 'Preparando…' : xl && x.on.fot ? 'Descargar' : x.on.fot ? 'Descargar fotos' : 'Descargar Excel') + '</button></div></div>';
 }
 function bajarDatos() {
   var x = dx(), on = x.on, aviso = '', a = x.a && fechaDe(x.a), b = x.b && fechaDe(masDias(x.b, 1));
   if (!DXS.some(function (d) { return on[d[0]]; })) aviso = 'Elige qué información descargar';
+  else if (on.fot && !FTIPOS.some(function (t) { return x.ft[t[0]]; })) aviso = 'Elige qué fotos descargar';
   else if (!a || !b || a >= b) aviso = 'Revisa las fechas: Desde va antes que Hasta';
   else if (Math.round((b - a) / 864e5) > MAXDIAS) aviso = 'Elige como máximo 3 meses por descarga';
   else if (typeof XLSX === 'undefined' && (on.vis || on.rel || on.ven || on.met || on.tie)) aviso = 'No se cargó el generador de Excel. Revisa tu conexión y recarga.';
@@ -2615,7 +2673,7 @@ function bajarDatos() {
     var vs = l.filter(function (v) { return (!x.ase || v.vend === x.ase) && (!x.can || pdvById(v.pdv).cadena === x.can); }), nom = 'rutacheck-datos-' + x.a + '-a-' + x.b;
     var h = hojasDatos(x, P, l, vs); ui.dxb = false;
     if (h.length) { var wb = XLSX.utils.book_new(); h.forEach(function (y) { XLSX.utils.book_append_sheet(wb, hojaDatos(y[1]), y[0]); }); guardarArchivo(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nom + '.xlsx'); }
-    render(); if (on.fot) descargarFotos(vs, nom.replace('datos', 'fotos'));
+    render(); if (on.fot) descargarFotos(vs, nom.replace('datos', 'fotos'), x.ft);
   }).catch(function (e) { ui.dxb = false; render(); toast('No se pudo descargar: ' + ((e && e.message) || 'sin conexión')); });
 }
 /* Fecha de verdad para Excel, así se puede ordenar y filtrar por mes */
@@ -2659,15 +2717,21 @@ function hojasDatos(x, P, l, vs) {
 }
 
 /* ---------- Descargar fotos en zip ---------- */
-function descargarFotos(vs, nombre) {
+/* Una foto de ejemplo es un dibujo: se pasa a JPG para que el zip salga como el de verdad */
+function dibujoJpg(src) {
+  return new Promise(function (si, no) { var i = new Image(); i.onload = function () { var c = document.createElement('canvas'); c.width = 640; c.height = 480; c.getContext('2d').drawImage(i, 0, 0, 640, 480); c.toBlob(si, 'image/jpeg', 0.85); }; i.onerror = no; i.src = src; });
+}
+/* tipos: {check, visita, precio, form}; sin él, todas. Cada tipo va en su carpeta y Formularios, en una por pregunta */
+function descargarFotos(vs, nombre, tipos, preg) {
   if (ui.zip) return;
   if (typeof JSZip === 'undefined') { toast('No se cargó el compresor. Revisa tu conexión y recarga.'); return; }
   var items = [], clean = function (t) { return String(t || '').replace(/[^\w\-áéíóúñÁÉÍÓÚÑ ]+/g, '').trim().replace(/ +/g, '_').slice(0, 40); };
   (vs || visitasConFotos()).forEach(function (v) {
     var p = pdvById(v.pdv) || { name: 'punto' }, base = dkey(v.ts) + '_' + clean(v.vend) + '_' + clean(p.name);
-    fotosExtra(v).forEach(function (x, i) { items.push({ f: x.f, ruta: x.ruta, n: base + '_' + clean(x.n) + '.jpg' }); });
-    if (v.nf && !(v.fotos || []).length) v.fotosFull.forEach(function (r, i) { items.push({ ruta: r, n: base + '_' + (i + 1) + '.jpg' }); });
-    (v.fotos || []).forEach(function (f, i) { if (esFoto(f)) items.push({ f: f, ruta: v.fotosFull && v.fotosFull[i], n: base + '_' + (i + 1) + '.jpg' }); });
+    fotosDe(v).forEach(function (x, i) {
+      if ((tipos && !tipos[x.t]) || (preg && x.q !== preg) || !(x.ruta || esFoto(x.f))) return;
+      items.push({ f: esMuestra(x.f) ? muestra(x.f, v.id + '_' + i) : x.f, dib: esMuestra(x.f), ruta: x.ruta, n: FTIPOS.filter(function (t) { return t[0] === x.t; })[0][1] + '/' + (x.t === 'form' ? clean(x.q) + '/' : '') + base + (x.k ? '_' + clean(x.k) : '') + '.jpg' });
+    });
   });
   if (!items.length) { toast('No hay fotos con estos filtros'); return; }
   if (vs && items.length > MAXFOTOS) { toast('Son ' + items.length + ' fotos y se bajan hasta ' + MAXFOTOS + ' por vez. Acorta las fechas o elige un asesor.'); return; }
@@ -2677,7 +2741,7 @@ function descargarFotos(vs, nombre) {
   (CLOUD && rutas.length ? Nube.firmar(rutas) : Promise.resolve()).catch(function () {}).then(function () {
     items.forEach(function (it) { var u = it.ruta && Nube.url(it.ruta); if (u) it.f = u; });
     return Promise.all(items.map(function (it) {
-    return fetch(it.f).then(function (r) { if (!r.ok) throw new Error('x'); return r.blob(); }).then(function (b) {
+    return (it.dib ? dibujoJpg(it.f) : fetch(it.f).then(function (r) { if (!r.ok) throw new Error('x'); return r.blob(); })).then(function (b) {
       var n = it.n, k = 1; while (usados[n]) { n = it.n.replace(/\.jpg$/, '_' + (++k) + '.jpg'); } usados[n] = 1; zip.file(n, b);
     }).catch(function () { fallas++; });
     }));
